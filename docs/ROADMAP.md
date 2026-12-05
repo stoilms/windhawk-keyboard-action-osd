@@ -1,6 +1,6 @@
 # Roadmap & Planned Features
 
-v0.2.0 delivers the native Windows 11 keyboard-action OSD across multiple monitors with Windhawk Settings UI (`displayMode`: All monitors, Cursor monitor, Active window monitor), automatic Windows Settings position matching, clean rounded-corner transparency, and instant post-show resize sync.
+v0.3.0 builds on v0.2.0's multi-monitor mirroring and `displayMode` settings by adding `skipFullscreenMonitors` to suppress the OSD on any monitor currently running a fullscreen video, game, or app.
 
 ## Implementation Order
 
@@ -12,10 +12,10 @@ v0.2.0 delivers the native Windows 11 keyboard-action OSD across multiple monito
   - **`onlyCursorMonitor`** — Show only on the monitor currently containing the mouse cursor (cloaks primary OSD via `DWMWA_CLOAK` when cursor is on a secondary monitor).
   - **`onlyActiveWindowMonitor`** — Show only on the monitor containing the currently focused foreground window (cloaks primary OSD via `DWMWA_CLOAK` when active window is on a secondary monitor).
 
-### 2. v0.3.0 — Skip Fullscreen Monitors (`skipFullscreenMonitors`) *(Next)*
-- Automatically suppress the mirrored OSD on any secondary monitor running a borderless fullscreen video or game (e.g., fullscreen YouTube/Plex/Netflix or a game on monitor 2 while adjusting volume from monitor 1).
+### 2. v0.3.0 — Skip Fullscreen Monitors (`skipFullscreenMonitors`) *(Implemented — pending verification)*
+- Automatically suppress the OSD on **any** monitor (primary or secondary) currently running a borderless fullscreen video or game (e.g., fullscreen YouTube/Plex/Netflix or a game on monitor 2 while adjusting volume from monitor 1), using Z-order window scanning so unfocused fullscreen monitors are also detected.
 
-### 3. v0.4.0 — Per-Monitor Include / Exclude Filter
+### 3. v0.4.0 — Per-Monitor Include / Exclude Filter *(Next)*
 - Allow users to exclude or include specific displays (e.g., a small hardware-monitoring screen, drawing tablet, or capture card output) by display number or device name.
 
 ### 4. v1.0.0 — Official Windhawk Mod Marketplace Polish

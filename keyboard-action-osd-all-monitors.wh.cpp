@@ -2,7 +2,7 @@
 // @id              keyboard-action-osd-all-monitors
 // @name            Keyboard Action OSD on All Monitors
 // @description     Shows the Windows 11 volume, brightness, and hardware keyboard-action OSD on all connected monitors simultaneously
-// @version         0.2.0
+// @version         0.3.0
 // @author          stoilms
 // @github          https://github.com/stoilms/windhawk-keyboard-action-osd
 // @include         explorer.exe
@@ -19,13 +19,16 @@ Mirrors Windows 11's native **"Indicators from keyboard actions"** On-Screen
 Display (volume, brightness, keyboard brightness, mute, airplane mode, camera
 privacy, etc.) onto **all connected monitors simultaneously**.
 
-## Features (v0.2.0)
+## Features (v0.3.0)
 - **Display Mode settings (live reload):** Choose between:
   - **All monitors** *(default)*
   - **Primary + monitor with mouse cursor**
   - **Primary + monitor with active window**
   - **Only monitor with mouse cursor**
   - **Only monitor with active window**
+- **Skip fullscreen monitors (optional):** Automatically suppress the OSD on
+  any monitor (primary or secondary) currently running a borderless fullscreen
+  video, game, or app.
 - **Native Windows 11 look & animations:** Uses live DWM thumbnails of the
   primary `Hardware Confirmator` XAML window, preserving Fluent visuals, Light
   and Dark themes, High Contrast mode, Lottie icons, and fade animations.
@@ -63,6 +66,9 @@ privacy, etc.) onto **all connected monitors simultaneously**.
   - primaryAndActiveWindowMonitor: Primary + monitor with active window
   - onlyCursorMonitor: Only monitor with mouse cursor
   - onlyActiveWindowMonitor: Only monitor with active window
+- skipFullscreenMonitors: false
+  $name: Skip fullscreen monitors
+  $description: Do not show the OSD on monitors currently running a fullscreen video, game, or app.
 */
 // ==/WindhawkModSettings==
 
@@ -86,10 +92,15 @@ privacy, etc.) onto **all connected monitors simultaneously**.
 #include <cwchar>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #ifndef WS_EX_NOREDIRECTIONBITMAP
 #define WS_EX_NOREDIRECTIONBITMAP 0x00200000L
+#endif
+
+#ifndef DWMWA_EXTENDED_FRAME_BOUNDS
+#define DWMWA_EXTENDED_FRAME_BOUNDS 9
 #endif
 
 #ifndef DWMWA_CLOAK
@@ -163,6 +174,7 @@ std::atomic<HWND> g_confirmatorHwnd{nullptr};
 std::atomic<HWND> g_coordinatorHwnd{nullptr};
 std::atomic<bool> g_syncPending{false};
 std::atomic<DisplayMode> g_displayMode{DisplayMode::AllMonitors};
+std::atomic<bool> g_skipFullscreenMonitors{false};
 
 HANDLE g_workerThread = nullptr;
 HANDLE g_workerReadyEvent = nullptr;
@@ -425,7 +437,12 @@ void LoadSettings() {
         Wh_FreeStringSetting(modeStr);
     }
     g_displayMode.store(mode, std::memory_order_release);
-    Wh_Log(L"Settings loaded: displayMode=%d", static_cast<int>(mode));
+
+    const bool skipFullscreen = Wh_GetIntSetting(L"skipFullscreenMonitors") != 0;
+    g_skipFullscreenMonitors.store(skipFullscreen, std::memory_order_release);
+
+    Wh_Log(L"Settings loaded: displayMode=%d, skipFullscreenMonitors=%d",
+           static_cast<int>(mode), skipFullscreen ? 1 : 0);
 }
 
 void SetSourceCloaked(HWND src, bool cloak) {
@@ -560,6 +577,158 @@ BOOL CALLBACK EnumMonitorsCallback(HMONITOR hMon, HDC, LPRECT, LPARAM lParam) {
     return TRUE;
 }
 
+bool IsIgnoredFullscreenClass(const wchar_t* className) {
+    return wcscmp(className, kMirrorClassName) == 0 ||
+           wcscmp(className, kCoordinatorClassName) == 0 ||
+           wcscmp(className, kConfirmatorClassName) == 0 ||
+           wcscmp(className, kConfirmatorClassNameWasdk) == 0 ||
+           wcscmp(className, L"Progman") == 0 ||
+           wcscmp(className, L"WorkerW") == 0 ||
+           wcscmp(className, L"Shell_TrayWnd") == 0 ||
+           wcscmp(className, L"Shell_SecondaryTrayWnd") == 0 ||
+           wcscmp(className, L"Windows.UI.Core.CoreWindow") == 0 ||
+           wcscmp(className, L"EdgeUiInputTopWndClass") == 0 ||
+           wcscmp(className, L"NativeHWNDHost") == 0 ||
+           wcscmp(className, L"MultitaskingViewFrame") == 0 ||
+           wcscmp(className, L"ForegroundStaging") == 0 ||
+           wcscmp(className, L"ApplicationManager_DesktopShellWindow") == 0;
+}
+
+bool GetEffectiveWindowRect(HWND hwnd, RECT& outRect) {
+    if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &outRect, sizeof(outRect)))) {
+        return true;
+    }
+    return GetWindowRect(hwnd, &outRect) != FALSE;
+}
+
+struct FullscreenScanMonitor {
+    MONITORINFO info{};
+    bool decided = false;
+    bool isFullscreen = false;
+};
+
+struct FullscreenScanContext {
+    HWND confirmatorHwnd = nullptr;
+    std::unordered_map<HMONITOR, FullscreenScanMonitor> monitors;
+    size_t undecidedCount = 0;
+};
+
+BOOL CALLBACK FullscreenEnumWindowsProc(HWND hwnd, LPARAM lParam) {
+    auto* ctx = reinterpret_cast<FullscreenScanContext*>(lParam);
+    if (ctx->undecidedCount == 0) {
+        return FALSE;
+    }
+
+    if (!hwnd || hwnd == ctx->confirmatorHwnd || !IsWindowVisible(hwnd) || IsIconic(hwnd)) {
+        return TRUE;
+    }
+
+    const LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    if ((exStyle & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) != 0) {
+        return TRUE;
+    }
+
+    DWORD cloaked = 0;
+    if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked != 0) {
+        return TRUE;
+    }
+
+    wchar_t className[64] = {};
+    if (GetClassNameW(hwnd, className, ARRAYSIZE(className)) == 0 ||
+        IsIgnoredFullscreenClass(className)) {
+        return TRUE;
+    }
+
+    RECT winRect{};
+    if (!GetEffectiveWindowRect(hwnd, winRect)) {
+        return TRUE;
+    }
+
+    const LONG winW = winRect.right - winRect.left;
+    const LONG winH = winRect.bottom - winRect.top;
+    if (winW <= 0 || winH <= 0) {
+        return TRUE;
+    }
+
+    HMONITOR winMon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    auto it = ctx->monitors.find(winMon);
+    if (it == ctx->monitors.end() || it->second.decided) {
+        return TRUE;
+    }
+
+    FullscreenScanMonitor& monState = it->second;
+    const RECT& monRect = monState.info.rcMonitor;
+    const RECT& workRect = monState.info.rcWork;
+
+    constexpr LONG kTolerance = 2;
+    const bool coversMonitor =
+        winRect.left <= monRect.left + kTolerance &&
+        winRect.top <= monRect.top + kTolerance &&
+        winRect.right >= monRect.right - kTolerance &&
+        winRect.bottom >= monRect.bottom - kTolerance;
+
+    const bool hasTaskbarInset =
+        workRect.left != monRect.left ||
+        workRect.top != monRect.top ||
+        workRect.right != monRect.right ||
+        workRect.bottom != monRect.bottom;
+
+    const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    const bool looksLikeNormalMaximized =
+        IsZoomed(hwnd) &&
+        ((style & WS_CAPTION) == WS_CAPTION) &&
+        ((style & WS_THICKFRAME) != 0);
+
+    if (coversMonitor && (hasTaskbarInset || !looksLikeNormalMaximized)) {
+        monState.decided = true;
+        monState.isFullscreen = true;
+        ctx->undecidedCount--;
+        Wh_Log(L"Detected fullscreen window %p (class='%ls') on monitor %p", hwnd, className, winMon);
+        return ctx->undecidedCount > 0 ? TRUE : FALSE;
+    }
+
+    // If a non-topmost substantial normal window is above any lower windows on this monitor,
+    // treat this monitor as not running a fullscreen app.
+    if ((exStyle & WS_EX_TOPMOST) == 0) {
+        const LONG monW = monRect.right - monRect.left;
+        const LONG monH = monRect.bottom - monRect.top;
+        if (IsZoomed(hwnd) || (winW * 2 >= monW && winH * 2 >= monH)) {
+            monState.decided = true;
+            monState.isFullscreen = false;
+            ctx->undecidedCount--;
+            return ctx->undecidedCount > 0 ? TRUE : FALSE;
+        }
+    }
+
+    return TRUE;
+}
+
+void DetectFullscreenMonitors(const std::vector<MonitorRecord>& monitors,
+                              HWND confirmatorHwnd,
+                              std::unordered_set<HMONITOR>& outFullscreenMonitors) {
+    outFullscreenMonitors.clear();
+    if (monitors.empty()) {
+        return;
+    }
+
+    FullscreenScanContext ctx{};
+    ctx.confirmatorHwnd = confirmatorHwnd;
+    for (const auto& mon : monitors) {
+        FullscreenScanMonitor state{};
+        state.info = mon.info;
+        ctx.monitors[mon.hMon] = state;
+    }
+    ctx.undecidedCount = ctx.monitors.size();
+
+    EnumWindows(FullscreenEnumWindowsProc, reinterpret_cast<LPARAM>(&ctx));
+
+    for (const auto& [hMon, state] : ctx.monitors) {
+        if (state.isFullscreen) {
+            outFullscreenMonitors.insert(hMon);
+        }
+    }
+}
+
 void SyncMirrorsOnWorkerThread() {
     g_syncPending.store(false, std::memory_order_release);
 
@@ -617,18 +786,27 @@ void SyncMirrorsOnWorkerThread() {
     std::vector<MonitorRecord> monitors;
     EnumDisplayMonitors(nullptr, nullptr, EnumMonitorsCallback, reinterpret_cast<LPARAM>(&monitors));
 
-    if (monitors.size() <= 1) {
-        SetSourceCloaked(src, false);
-        DestroyAllMirrors();
-        return;
-    }
-
     HMONITOR srcMon = MonitorFromWindow(src, MONITOR_DEFAULTTONEAREST);
     MONITORINFO srcMonInfo{};
     srcMonInfo.cbSize = sizeof(MONITORINFO);
     if (!srcMon || !GetMonitorInfoW(srcMon, &srcMonInfo)) {
         SetSourceCloaked(src, false);
         HideAllMirrors();
+        return;
+    }
+
+    const bool skipFullscreen = g_skipFullscreenMonitors.load(std::memory_order_acquire);
+    std::unordered_set<HMONITOR> fullscreenMonitors;
+    if (skipFullscreen) {
+        DetectFullscreenMonitors(monitors, src, fullscreenMonitors);
+    }
+
+    const bool primaryIsFullscreen =
+        skipFullscreen && (fullscreenMonitors.find(srcMon) != fullscreenMonitors.end());
+
+    if (monitors.size() <= 1) {
+        SetSourceCloaked(src, primaryIsFullscreen);
+        DestroyAllMirrors();
         return;
     }
 
@@ -645,11 +823,12 @@ void SyncMirrorsOnWorkerThread() {
     const DisplayMode displayMode = g_displayMode.load(std::memory_order_acquire);
     const HMONITOR targetSecondaryMon = ResolveTargetSecondaryMonitor(displayMode, srcMon);
 
-    const bool hidePrimaryWhenSecondaryTargeted =
-        (displayMode == DisplayMode::OnlyCursorMonitor ||
-         displayMode == DisplayMode::OnlyActiveWindowMonitor) &&
-        (targetSecondaryMon != nullptr);
-    SetSourceCloaked(src, hidePrimaryWhenSecondaryTargeted);
+    const bool hidePrimary =
+        primaryIsFullscreen ||
+        ((displayMode == DisplayMode::OnlyCursorMonitor ||
+          displayMode == DisplayMode::OnlyActiveWindowMonitor) &&
+         (targetSecondaryMon != nullptr));
+    SetSourceCloaked(src, hidePrimary);
 
     // Remove stale mirrors (disconnected monitors or monitor that became primary).
     for (auto it = g_mirrors.begin(); it != g_mirrors.end();) {
@@ -674,10 +853,16 @@ void SyncMirrorsOnWorkerThread() {
             continue;
         }
 
+        const bool monitorIsFullscreen =
+            skipFullscreen && (fullscreenMonitors.find(mon.hMon) != fullscreenMonitors.end());
         const bool shouldShowOnMonitor =
-            (displayMode == DisplayMode::AllMonitors) || (mon.hMon == targetSecondaryMon);
+            !monitorIsFullscreen &&
+            ((displayMode == DisplayMode::AllMonitors) || (mon.hMon == targetSecondaryMon));
 
         if (!shouldShowOnMonitor) {
+            if (monitorIsFullscreen) {
+                Wh_Log(L"Skipping mirror on fullscreen monitor %p", mon.hMon);
+            }
             auto it = g_mirrors.find(mon.hMon);
             if (it != g_mirrors.end()) {
                 HideMirrorEntry(it->second);
@@ -955,7 +1140,7 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.2.0)");
+    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.3.0)");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);
