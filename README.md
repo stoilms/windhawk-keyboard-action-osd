@@ -8,7 +8,7 @@ Windows 11 currently only shows these indicators on the primary monitor and only
 
 <br clear="left"/>
 
-## Features (v1.0-rc5)
+## Features (v1.0-rc6)
 
 - **Per-monitor include/exclude filter (optional):** Exclude or include specific monitors by comma-separated monitor numbers ordered left-to-right, then top-to-bottom (e.g. `1, 2` or `2,3`), applying to all monitors including the primary monitor.
 - **Show on all monitors:** Mirrors the native Windows 11 OSD live onto every secondary display (or the selected target display).
@@ -47,6 +47,10 @@ All settings support live reload without restarting `explorer.exe`.
 ## Known Limitations
 
 - **Mirrored OSDs are non-interactive:** Only the native OSD on the primary monitor is interactive (for example, clicking the volume icon with the mouse while the OSD is displayed to toggle mute). Mirrored OSDs shown on non-primary monitors are display-only and click-through.
+
+## Related Mods
+
+- [Volume control open location](https://windhawk.net/mods/volume-control-open-location) moves the native OSD window itself to the mouse cursor monitor (or a chosen monitor), keeping it interactive and rendered at native DPI. If you only want a single interactive OSD on the cursor monitor, that mod is a better fit. This mod keeps the **Only monitor with mouse cursor** and **Only monitor with active window** modes so users who also want active-window targeting, **Hide on fullscreen monitors**, or **Per-monitor include/exclude filtering** can manage everything in one mod without running conflicting OSD mods.
 
 ## Compatibility
 
