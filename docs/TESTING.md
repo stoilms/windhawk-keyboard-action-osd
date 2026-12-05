@@ -9,10 +9,10 @@ Use this checklist and debugging workflow when testing new builds or changes on 
 3. Click **Show log output** (opens the live log viewer).
 4. Press **Volume Up / Volume Down** or **Brightness Up / Brightness Down**.
 
-### Expected Healthy Log Output (v0.4-rc1)
+### Expected Healthy Log Output (v0.4)
 
 ```text
-Initializing Keyboard Action OSD on All Monitors (v0.4-rc1)
+Initializing Keyboard Action OSD on All Monitors (v0.4)
 Settings loaded: displayMode=0, skipFullscreenMonitors=0, monitorFilterMode=exclude, filteredMonitors='' (count=0)
 APIs resolved: GetThreadDescription=0x..., GetWindowBand=0x..., CreateWindowInBand=0x...
 Monitors (left-to-right, top-to-bottom): count=2
@@ -51,12 +51,12 @@ Uncloaked primary OSD window 0x... (when previously cloaked)
 - [x] **Window covering fullscreen video:** Place a normal maximized window *over* a fullscreen video on a secondary monitor → OSD is shown again on that monitor.
 - [x] **Live toggle:** Toggling **Hide on fullscreen monitors** in Windhawk's **Settings** tab takes effect immediately without restarting `explorer.exe`.
 
-### v0.4-rc1 Verification Items
-- [ ] **Exclude secondary monitor:** Set **Monitor filter mode** to `Exclude listed monitors` and **Filtered monitor numbers** to a secondary monitor number (per the `Monitors (left-to-right, top-to-bottom)` log) → OSD shows on other monitors and is hidden on the excluded monitor.
-- [ ] **Exclude primary monitor:** Set **Filtered monitor numbers** to the primary monitor's number → primary OSD is cloaked regardless of **Display mode**, while secondary mirrors still display cleanly.
-- [ ] **Include mode:** Set **Monitor filter mode** to `Only include listed monitors` with `2` or `1, 3` → OSD appears only on the listed monitor(s).
-- [ ] **Whitespace & empty list tolerance:** Test formats like `1,2`, `1, 2`, and ` 2 , 3 , ` → parsed identically; verify an empty `Filtered monitor numbers` field disables filtering in both `Exclude` and `Include` modes.
-- [ ] **Live reload:** Changing **Monitor filter mode** or **Filtered monitor numbers** in Windhawk's **Settings** tab takes effect immediately without restarting `explorer.exe`.
+### Verified in v0.4
+- [x] **Exclude secondary monitor:** Set **Monitor filter mode** to `Exclude listed monitors` and **Filtered monitor numbers** to a secondary monitor number (per the `Monitors (left-to-right, top-to-bottom)` log) → OSD shows on other monitors and is hidden on the excluded monitor.
+- [x] **Exclude primary monitor:** Set **Filtered monitor numbers** to the primary monitor's number → primary OSD is cloaked regardless of **Display mode**, while secondary mirrors still display cleanly.
+- [x] **Include mode:** Set **Monitor filter mode** to `Only include listed monitors` with `2` or `1, 3` → OSD appears only on the listed monitor(s).
+- [x] **Whitespace & empty list tolerance:** Test formats like `1,2`, `1, 2`, and ` 2 , 3 , ` → parsed identically; verify an empty `Filtered monitor numbers` field disables filtering in both `Exclude` and `Include` modes.
+- [x] **Live reload:** Changing **Monitor filter mode** or **Filtered monitor numbers** in Windhawk's **Settings** tab takes effect immediately without restarting `explorer.exe`.
 
 ### Remaining Pre-v1.0 Verification Items
 - [ ] **Position setting sync:** Open `Settings → System → Notifications → Indicators from keyboard actions → Position of on-screen indicators` and switch between **Bottom center**, **Top left**, and **Top center**. Verify secondary monitors immediately match the new position without restarting `explorer.exe`.

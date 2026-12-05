@@ -4,7 +4,7 @@ A [Windhawk](https://windhawk.net/) mod for Windows 11 that displays the native 
 
 Windows 11 currently only shows these indicators on the primary monitor and only allows choosing their position (`Bottom center`, `Top left`, `Top center`) on that single screen.
 
-## Features (v0.4-rc1)
+## Features (v0.4)
 
 - **Display Mode settings (live reload):** Choose between **All monitors** *(default)*, **Primary + monitor with mouse cursor**, **Primary + monitor with active window**, **Only monitor with mouse cursor**, or **Only monitor with active window** directly in Windhawk's mod settings.
 - **Hide on fullscreen monitors (optional):** Automatically hide the OSD on any monitor (including the primary monitor, regardless of the Display mode setting) currently running a borderless fullscreen video, game, or app.
@@ -40,6 +40,7 @@ Windows 11 currently only shows these indicators on the primary monitor and only
 - **OS:** Windows 11 (22H2, 23H2, 24H2, 25H2, 26H2+)
 - **Architectures:** `x86-64`, `arm64`
 - **Target Process:** `explorer.exe`
+- **Tested environment:** This mod has only been reliably tested by the author using Windhawk 1.7.3 on Windows 11 26H2.
 
 ## License
 

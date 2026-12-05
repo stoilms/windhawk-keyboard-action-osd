@@ -1,6 +1,6 @@
 # Roadmap & Planned Features
 
-v0.4-rc1 builds on v0.3 by adding per-monitor include/exclude filtering via comma-separated spatial monitor numbers (`1, 2, 3` ordered left-to-right, then top-to-bottom) applied across all monitors including primary.
+v0.4 builds on v0.3 by adding per-monitor include/exclude filtering via comma-separated spatial monitor numbers (`1, 2, 3` ordered left-to-right, then top-to-bottom) applied across all monitors including primary.
 
 ## Versioning Policy
 
@@ -20,7 +20,7 @@ v0.4-rc1 builds on v0.3 by adding per-monitor include/exclude filtering via comm
 ### 2. v0.3 — Hide on Fullscreen Monitors (`skipFullscreenMonitors`) *(Verified)*
 - Automatically hide the OSD on **any** monitor (including the primary monitor, regardless of the Display mode setting) currently running a borderless fullscreen video or game (e.g., fullscreen YouTube/Plex/Netflix or a game on monitor 2 while adjusting volume from monitor 1), using Z-order window scanning so unfocused fullscreen monitors are also detected.
 
-### 3. v0.4 — Per-Monitor Include / Exclude Filter *(In progress: v0.4-rc1)*
+### 3. v0.4 — Per-Monitor Include / Exclude Filter *(Verified)*
 - Allow users to exclude or include specific monitors using comma-separated spatial monitor numbers (`1, 2, 3` ordered left-to-right, then top-to-bottom; whitespace around commas ignored).
 - Supports **`exclude`** *(default)* and **`include`** filter modes (empty list disables filtering), enforced across all monitors including the primary monitor regardless of Display mode.
 
