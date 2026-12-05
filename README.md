@@ -4,7 +4,7 @@ A [Windhawk](https://windhawk.net/) mod for Windows 11 that displays the native 
 
 Windows 11 currently only shows these indicators on the primary monitor and only allows choosing their position (`Bottom center`, `Top left`, `Top center`) on that single screen.
 
-## Features (v0.5)
+## Features (v1.0-rc1)
 
 - **Display Mode settings (live reload):** Choose between **All monitors** *(default)*, **Primary + monitor with mouse cursor**, **Primary + monitor with active window**, **Only monitor with mouse cursor**, or **Only monitor with active window** directly in Windhawk's mod settings.
 - **Hide on fullscreen monitors (optional):** Automatically hide the OSD on any monitor (including the primary monitor, regardless of the Display mode setting) currently running a borderless fullscreen video, game, or app.
@@ -16,6 +16,17 @@ Windows 11 currently only shows these indicators on the primary monitor and only
 - **Per-monitor DPI & taskbar aware:** Scales OSD dimensions and margins for mixed-DPI setups and positions cleanly within each monitor's work area.
 - **Shell Z-order band matched:** Injected into `explorer.exe` and creates mirror windows in the same Z-order band (`CreateWindowInBand`) as the native OSD, staying above secondary taskbars, Start Menu, and borderless fullscreen apps without stealing focus or mouse clicks.
 - **No private PDB symbols required:** Resilient across Windows 11 cumulative and feature updates.
+
+## Settings
+
+All settings support live reload without restarting `explorer.exe`.
+
+| Setting | Options / Format | Description |
+| :--- | :--- | :--- |
+| **Display mode** | `All monitors` *(default)*, `Primary + monitor with mouse cursor`, `Primary + monitor with active window`, `Only monitor with mouse cursor`, `Only monitor with active window` | Choose which monitor(s) display the keyboard-action OSD. |
+| **Hide on fullscreen monitors** | `false` *(default)* / `true` | Hide the OSD on monitors running a fullscreen video, game, or app (including the primary monitor regardless of **Display mode**). |
+| **Monitor filter mode** | `Exclude listed monitors` *(default)*, `Only include listed monitors` | Whether **Filtered monitor numbers** excludes or exclusively includes monitors (applies to all monitors including primary). |
+| **Filtered monitor numbers** | Comma-separated numbers, e.g. `1, 2` or `2,3` *(empty = disabled)* | Monitor numbers ordered **left-to-right, then top-to-bottom**. |
 
 ## Installation (Manual / Development Testing)
 
@@ -42,6 +53,12 @@ Windows 11 currently only shows these indicators on the primary monitor and only
 - **Target Process:** `explorer.exe`
 - **Tested environment:** This mod has only been reliably tested by the author using Windhawk 1.7.3 on Windows 11 26H2.
 
+## Author & Links
+
+- **GitHub:** https://github.com/stoilms
+- **X:** https://x.com/stoilms
+- **Website:** https://stoilms.com/
+
 ## License
 
-MIT
+[MIT](./LICENSE)

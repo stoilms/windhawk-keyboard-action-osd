@@ -1,6 +1,6 @@
 # Roadmap & Planned Features
 
-v0.5 builds on v0.4 by throttling fullscreen window scans while a key is held down and trimming noisy per-sync debug logs.
+v1.0-rc1 prepares the mod for the official Windhawk Mod Marketplace (`ramensoftware/windhawk-mods`), including marketplace-compliant metadata (`@github`, `@twitter`, `@homepage`, `@license`), an MIT `LICENSE` file, and polished documentation.
 
 ## Versioning Policy
 
@@ -28,9 +28,9 @@ v0.5 builds on v0.4 by throttling fullscreen window scans while a key is held do
 - Throttle per-monitor `EnumWindows` fullscreen scans (~400 ms cache while the OSD remains visible; immediate fresh scan on initial show, display change, and settings change).
 - Trim noisy per-sync `Wh_Log` messages while preserving lifecycle, monitor layout, and error logs.
 
-### 5. v1.0 — Official Windhawk Mod Marketplace Polish *(Next)*
-- Update `@github` metadata to profile URL (`https://github.com/stoilms`), confirm final `@id`/`@name`, add MIT `LICENSE`, and add screenshots/metadata for submission to `ramensoftware/windhawk-mods`.
-- Complete remaining pre-1.0 verification checks in [TESTING.md](./TESTING.md).
+### 5. v1.0 — Official Windhawk Mod Marketplace Polish *(In progress: v1.0-rc1)*
+- Updated `@github` to profile URL (`https://github.com/stoilms`), added `@twitter` (`https://x.com/stoilms`), `@homepage` (`https://stoilms.com/`), `@license MIT`, root [LICENSE](../LICENSE), and polished mod/repository readmes.
+- Remaining before finalizing `1.0`: confirm final `@id`/`@name`, complete remaining pre-1.0 verification checks in [TESTING.md](./TESTING.md), and submit PR to `ramensoftware/windhawk-mods`.
 
 ---
 

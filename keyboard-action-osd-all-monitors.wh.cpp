@@ -1,10 +1,13 @@
 // ==WindhawkMod==
 // @id              keyboard-action-osd-all-monitors
 // @name            Keyboard Action OSD on All Monitors
-// @description     Shows the Windows 11 volume, brightness, and hardware keyboard-action OSD on all connected monitors simultaneously
-// @version         0.5
+// @description     Show Windows 11's native volume, brightness, and keyboard-action OSD across multiple monitors with display mode, fullscreen hiding, and per-monitor filtering
+// @version         1.0-rc1
 // @author          stoilms
-// @github          https://github.com/stoilms/windhawk-keyboard-action-osd
+// @github          https://github.com/stoilms
+// @twitter         https://x.com/stoilms
+// @homepage        https://stoilms.com/
+// @license         MIT
 // @include         explorer.exe
 // @architecture    x86-64
 // @architecture    arm64
@@ -17,45 +20,55 @@
 
 Mirrors Windows 11's native **"Indicators from keyboard actions"** On-Screen
 Display (volume, brightness, keyboard brightness, mute, airplane mode, camera
-privacy, etc.) onto **all connected monitors simultaneously**.
+privacy, etc.) onto secondary monitors using GPU-composited DWM live thumbnails.
 
-## Features (v0.5)
-- **Display Mode settings (live reload):** Choose between:
+## Features
+- **Display mode (live reload):**
   - **All monitors** *(default)*
   - **Primary + monitor with mouse cursor**
   - **Primary + monitor with active window**
   - **Only monitor with mouse cursor**
   - **Only monitor with active window**
-- **Hide on fullscreen monitors (optional):** Automatically hide the OSD on
-  any monitor (including the primary monitor, regardless of the Display mode
-  setting) currently running a borderless fullscreen video, game, or app.
+- **Hide on fullscreen monitors (optional):** Automatically hides the OSD on
+  any monitor currently running a borderless fullscreen video, game, or app.
+  Also applies to the primary monitor regardless of the **Display mode**
+  setting.
 - **Per-monitor include/exclude filter (optional):** Exclude or include
-  specific monitors by comma-separated monitor numbers ordered left-to-right,
-  then top-to-bottom (applies to all monitors including primary).
-- **Native Windows 11 look & animations:** Uses live DWM thumbnails of the
-  primary `Hardware Confirmator` XAML window, preserving Fluent visuals, Light
-  and Dark themes, High Contrast mode, Lottie icons, and fade animations.
-- **All indicator types supported automatically:** Volume, brightness, keyboard
-  brightness, mute, airplane mode, camera privacy, and text confirmators.
-- **Respects Windows Settings:** Automatically follows **Settings → System →
+  specific monitors using comma-separated monitor numbers ordered left-to-right,
+  then top-to-bottom (e.g., `1, 2` or `2,3`). Also applies to the primary
+  monitor regardless of the **Display mode** setting.
+- **100% native Windows 11 look & animations:** Preserves Fluent visuals, Light
+  and Dark themes, High Contrast mode, Lottie animated icons, and fade
+  animations across all native indicator types.
+- **Follows Windows Settings:** Automatically respects **Settings → System →
   Notifications → Indicators from keyboard actions → Position of on-screen
   indicators** (*Bottom center*, *Top left*, *Top center*).
-- **Per-monitor DPI & taskbar aware:** Scales size and edge margins for mixed
-  DPI setups and anchors cleanly to each monitor's work area.
-- **Z-order band matched:** Runs inside `explorer.exe` and matches the native
-  OSD's window band (`CreateWindowInBand`), appearing above secondary taskbars,
-  Start Menu, and borderless fullscreen apps without stealing focus or clicks.
+- **Per-monitor DPI & taskbar aware:** Scales size and edge margins for each
+  monitor and anchors within each monitor's work area.
+- **Shell Z-order band matched:** Runs inside `explorer.exe` and matches the
+  native OSD's window band (`CreateWindowInBand`), appearing above secondary
+  taskbars, Start Menu, and borderless fullscreen apps without stealing focus
+  or clicks.
 - **No private PDB symbols required:** Resilient across Windows 11 updates.
+
+## Known Limitations
+- **Mirrored OSDs are non-interactive:** Only the native OSD on the primary
+  monitor is interactive (for example, clicking the volume icon with the mouse
+  to mute/unmute). Mirrored OSDs on non-primary monitors are display-only and
+  click-through.
+- **Exclusive fullscreen apps:** Hardware-flipped exclusive DirectX/Vulkan
+  fullscreen surfaces bypass DWM composition on secondary monitors, just like the
+  native OSD on the primary monitor.
 
 ## Compatibility
 - Windows 11 (22H2, 23H2, 24H2, 25H2, 26H2+).
-- **Tested environment:** Only reliably tested by the author using Windhawk 1.7.3 on Windows 11 26H2.
+- **Tested environment:** Only reliably tested by the author using Windhawk
+  1.7.3 on Windows 11 26H2.
 
-## Limitations
-- **Mirrored OSDs are non-interactive:** Only the native OSD on the primary
-  monitor is interactive (for example, clicking the volume icon with the mouse
-  to mute/unmute). Mirrored OSDs on secondary monitors are display-only and
-  click-through.
+## Links
+- Source & docs: https://github.com/stoilms/windhawk-keyboard-action-osd
+- X: https://x.com/stoilms
+- Website: https://stoilms.com/
 */
 // ==/WindhawkModReadme==
 
@@ -1325,7 +1338,7 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.5)");
+    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v1.0-rc1)");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);
