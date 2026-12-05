@@ -1,6 +1,6 @@
 # Roadmap & Planned Features
 
-v0.4 builds on v0.3 by adding per-monitor include/exclude filtering via comma-separated spatial monitor numbers (`1, 2, 3` ordered left-to-right, then top-to-bottom) applied across all monitors including primary.
+v0.5-rc1 builds on v0.4 by throttling fullscreen window scans while a key is held down and trimming noisy per-sync debug logs.
 
 ## Versioning Policy
 
@@ -24,10 +24,13 @@ v0.4 builds on v0.3 by adding per-monitor include/exclude filtering via comma-se
 - Allow users to exclude or include specific monitors using comma-separated spatial monitor numbers (`1, 2, 3` ordered left-to-right, then top-to-bottom; whitespace around commas ignored).
 - Supports **`exclude`** *(default)* and **`include`** filter modes (empty list disables filtering), enforced across all monitors including the primary monitor regardless of Display mode.
 
-### 4. v1.0 — Official Windhawk Mod Marketplace Polish *(Next)*
-- Quiet verbose per-sync `Wh_Log` output behind a debug toggle (or trim to key lifecycle events).
-- Complete all remaining verification checklist items in [TESTING.md](./TESTING.md) (PositionIndex 1/2/3 live switching, mixed DPI, monitor hotplug/sleep-wake, clean mod disable/re-enable).
-- Add screenshots and polished metadata/readme for submission to `ramensoftware/windhawk-mods`.
+### 4. v0.5 — Performance & Logging Polish *(In progress: v0.5-rc1)*
+- Throttle per-monitor `EnumWindows` fullscreen scans (~400 ms cache while the OSD remains visible; immediate fresh scan on initial show, display change, and settings change).
+- Trim noisy per-sync `Wh_Log` messages while preserving lifecycle, monitor layout, and error logs.
+
+### 5. v1.0 — Official Windhawk Mod Marketplace Polish *(Next)*
+- Update `@github` metadata to profile URL (`https://github.com/stoilms`), confirm final `@id`/`@name`, add MIT `LICENSE`, and add screenshots/metadata for submission to `ramensoftware/windhawk-mods`.
+- Complete remaining pre-1.0 verification checks in [TESTING.md](./TESTING.md).
 
 ---
 
@@ -36,6 +39,9 @@ v0.4 builds on v0.3 by adding per-monitor include/exclude filtering via comma-se
 ### Position Override (`positionMode`)
 - **`matchPrimary`** *(default)* — Automatically mirror Windows Settings' `Position of on-screen indicators` (`Bottom center`, `Top left`, `Top center`).
 - **Explicit overrides for secondary monitors:** `bottomCenter`, `topLeft`, `topCenter`, `bottomLeft`, `bottomRight`, `topRight`, plus optional custom X/Y margin offsets.
+
+### Mirror Opacity & Scale
+- Optional opacity (e.g., 25%–100%) and scale percentage overrides for mirrored secondary monitor OSDs.
 
 ### Compositing & Platform Resilience
 - **DirectComposition shared thumbnail backend (`DwmpCreateSharedThumbnailVisual`):** Optional or automatic fallback if a future Windows build shows alpha/corner artifacts with standard `DwmRegisterThumbnail`.
