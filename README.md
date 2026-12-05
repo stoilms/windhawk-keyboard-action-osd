@@ -41,11 +41,14 @@ All settings support live reload without restarting `explorer.exe`.
 4. Click **Compile mod** and then **Exit editing mode**.
 5. Press your Volume or Brightness keys to see the OSD appear across all monitors.
 
-## Documentation
+See [Changelog](./CHANGELOG.md) for full version history.
 
-- [Architecture & Windows 11 Internals](./docs/ARCHITECTURE.md) — How `Windows.Internal.HardwareConfirmator.dll`, `XamlExplorerHostIslandWindow`, Z-order bands, and DWM thumbnail mirroring work.
-- [Roadmap & Planned Features](./docs/ROADMAP.md) — Prioritized milestones for v0.3–v1.0 (display modes, fullscreen suppression, per-monitor filtering, Windhawk marketplace polish, and future backlog).
-- [Testing & Debugging Guide](./docs/TESTING.md) — How to enable Windhawk debug logs, verify behavior on a multi-monitor Windows 11 machine, and diagnose edge cases.
+## Compatibility
+
+- **OS:** Windows 11 (22H2, 23H2, 24H2, 25H2, 26H2+)
+- **Architecture:** `x86-64` (64-bit Windows, including ARM64)
+- **Target Process:** `explorer.exe`
+- **Tested environment:** This mod has only been reliably tested by the author using Windhawk 1.7.3 on Windows 11 26H2.
 
 ## Known Limitations
 
@@ -55,9 +58,8 @@ All settings support live reload without restarting `explorer.exe`.
 
 - [Volume control open location](https://windhawk.net/mods/volume-control-open-location) moves the native OSD window itself to the mouse cursor monitor (or a chosen monitor), keeping it interactive and rendered at native DPI. If you only want a single interactive OSD on the cursor monitor, that mod is a better fit. This mod keeps the **Only monitor with mouse cursor** and **Only monitor with active window** modes so users who also want active-window targeting, **Hide on fullscreen monitors**, or **Per-monitor include/exclude filtering** can manage everything in one mod without running conflicting OSD mods.
 
-## Compatibility
+## Documentation
 
-- **OS:** Windows 11 (22H2, 23H2, 24H2, 25H2, 26H2+)
-- **Architecture:** `x86-64` (64-bit Windows, including ARM64)
-- **Target Process:** `explorer.exe`
-- **Tested environment:** This mod has only been reliably tested by the author using Windhawk 1.7.3 on Windows 11 26H2.
+- [Architecture & Windows 11 Internals](./docs/ARCHITECTURE.md) — How `Windows.Internal.HardwareConfirmator.dll`, `XamlExplorerHostIslandWindow`, Z-order bands, and DWM thumbnail mirroring work.
+- [Roadmap & Planned Features](./docs/ROADMAP.md) — Prioritized milestones for v0.3–v1.0 (display modes, fullscreen suppression, per-monitor filtering, Windhawk marketplace polish, and future backlog).
+- [Testing & Debugging Guide](./docs/TESTING.md) — How to enable Windhawk debug logs, verify behavior on a multi-monitor Windows 11 machine, and diagnose edge cases.
