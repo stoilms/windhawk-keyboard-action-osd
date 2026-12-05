@@ -2,7 +2,7 @@
 // @id              keyboard-action-osd-all-monitors
 // @name            Keyboard Action OSD on All Monitors
 // @description     Shows the Windows 11 volume, brightness, and hardware keyboard-action OSD on all connected monitors simultaneously
-// @version         0.1.2
+// @version         0.2.0
 // @author          stoilms
 // @github          https://github.com/stoilms/windhawk-keyboard-action-osd
 // @include         explorer.exe
@@ -19,7 +19,13 @@ Mirrors Windows 11's native **"Indicators from keyboard actions"** On-Screen
 Display (volume, brightness, keyboard brightness, mute, airplane mode, camera
 privacy, etc.) onto **all connected monitors simultaneously**.
 
-## Features (v0.1.0)
+## Features (v0.2.0)
+- **Display Mode settings (live reload):** Choose between:
+  - **All monitors** *(default)*
+  - **Primary + monitor with mouse cursor**
+  - **Primary + monitor with active window**
+  - **Only monitor with mouse cursor**
+  - **Only monitor with active window**
 - **Native Windows 11 look & animations:** Uses live DWM thumbnails of the
   primary `Hardware Confirmator` XAML window, preserving Fluent visuals, Light
   and Dark themes, High Contrast mode, Lottie icons, and fade animations.
@@ -37,8 +43,28 @@ privacy, etc.) onto **all connected monitors simultaneously**.
 
 ## Compatibility
 - Windows 11 (22H2, 23H2, 24H2, 25H2, 26H2+).
+
+## Limitations
+- **Mirrored OSDs are non-interactive:** Only the native OSD on the primary
+  monitor is interactive (for example, clicking the volume icon with the mouse
+  to mute/unmute). Mirrored OSDs on secondary monitors are display-only and
+  click-through.
 */
 // ==/WindhawkModReadme==
+
+// ==WindhawkModSettings==
+/*
+- displayMode: allMonitors
+  $name: Display mode
+  $description: Choose which monitor(s) display the keyboard-action OSD.
+  $options:
+  - allMonitors: All monitors
+  - primaryAndCursorMonitor: Primary + monitor with mouse cursor
+  - primaryAndActiveWindowMonitor: Primary + monitor with active window
+  - onlyCursorMonitor: Only monitor with mouse cursor
+  - onlyActiveWindowMonitor: Only monitor with active window
+*/
+// ==/WindhawkModSettings==
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -123,11 +149,20 @@ GetThreadDescription_t g_getThreadDescription = nullptr;
 GetWindowBand_t g_getWindowBand = nullptr;
 CreateWindowInBand_t g_createWindowInBand = nullptr;
 
+enum class DisplayMode {
+    AllMonitors,
+    PrimaryAndCursorMonitor,
+    PrimaryAndActiveWindowMonitor,
+    OnlyCursorMonitor,
+    OnlyActiveWindowMonitor,
+};
+
 DWORD g_currentPid = 0;
 std::atomic<bool> g_uninitializing{false};
 std::atomic<HWND> g_confirmatorHwnd{nullptr};
 std::atomic<HWND> g_coordinatorHwnd{nullptr};
 std::atomic<bool> g_syncPending{false};
+std::atomic<DisplayMode> g_displayMode{DisplayMode::AllMonitors};
 
 HANDLE g_workerThread = nullptr;
 HANDLE g_workerReadyEvent = nullptr;
@@ -143,6 +178,7 @@ struct MirrorEntry {
 // Owned exclusively by the worker UI thread.
 std::unordered_map<HMONITOR, MirrorEntry> g_mirrors;
 bool g_lastSourceVisible = false;
+bool g_weCloakedSource = false;
 RECT g_lastSourceRect{};
 HWINEVENTHOOK g_locationWinEventHook = nullptr;
 
@@ -373,16 +409,86 @@ void DestroyAllMirrors() {
     g_mirrors.clear();
 }
 
+void LoadSettings() {
+    PCWSTR modeStr = Wh_GetStringSetting(L"displayMode");
+    DisplayMode mode = DisplayMode::AllMonitors;
+    if (modeStr) {
+        if (wcscmp(modeStr, L"primaryAndCursorMonitor") == 0) {
+            mode = DisplayMode::PrimaryAndCursorMonitor;
+        } else if (wcscmp(modeStr, L"primaryAndActiveWindowMonitor") == 0) {
+            mode = DisplayMode::PrimaryAndActiveWindowMonitor;
+        } else if (wcscmp(modeStr, L"onlyCursorMonitor") == 0) {
+            mode = DisplayMode::OnlyCursorMonitor;
+        } else if (wcscmp(modeStr, L"onlyActiveWindowMonitor") == 0) {
+            mode = DisplayMode::OnlyActiveWindowMonitor;
+        }
+        Wh_FreeStringSetting(modeStr);
+    }
+    g_displayMode.store(mode, std::memory_order_release);
+    Wh_Log(L"Settings loaded: displayMode=%d", static_cast<int>(mode));
+}
+
+void SetSourceCloaked(HWND src, bool cloak) {
+    if (cloak == g_weCloakedSource) {
+        return;
+    }
+
+    if (!src || !IsWindow(src)) {
+        g_weCloakedSource = false;
+        return;
+    }
+
+    BOOL value = cloak ? TRUE : FALSE;
+    HRESULT hr = DwmSetWindowAttribute_Original
+                     ? DwmSetWindowAttribute_Original(src, DWMWA_CLOAK, &value, sizeof(value))
+                     : DwmSetWindowAttribute(src, DWMWA_CLOAK, &value, sizeof(value));
+
+    if (SUCCEEDED(hr)) {
+        g_weCloakedSource = cloak;
+        Wh_Log(L"%ls primary OSD window %p", cloak ? L"Cloaked" : L"Uncloaked", src);
+    } else {
+        Wh_Log(L"Failed to %ls primary OSD window %p (hr=0x%08lx)",
+               cloak ? L"cloak" : L"uncloak", src, hr);
+    }
+}
+
+HMONITOR ResolveTargetSecondaryMonitor(DisplayMode mode, HMONITOR srcMon) {
+    if (mode == DisplayMode::PrimaryAndCursorMonitor || mode == DisplayMode::OnlyCursorMonitor) {
+        POINT pt{};
+        if (GetCursorPos(&pt)) {
+            HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+            return (mon && mon != srcMon) ? mon : nullptr;
+        }
+        return nullptr;
+    }
+
+    if (mode == DisplayMode::PrimaryAndActiveWindowMonitor ||
+        mode == DisplayMode::OnlyActiveWindowMonitor) {
+        HWND fg = GetForegroundWindow();
+        if (fg && IsWindow(fg)) {
+            HMONITOR mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+            return (mon && mon != srcMon) ? mon : nullptr;
+        }
+        return nullptr;
+    }
+
+    return nullptr;
+}
+
+void HideMirrorEntry(MirrorEntry& entry) {
+    if (entry.hwnd && IsWindow(entry.hwnd) && entry.visible) {
+        if (ShowWindow_Original) {
+            ShowWindow_Original(entry.hwnd, SW_HIDE);
+        } else {
+            ShowWindow(entry.hwnd, SW_HIDE);
+        }
+        entry.visible = false;
+    }
+}
+
 void HideAllMirrors() {
     for (auto& [mon, entry] : g_mirrors) {
-        if (entry.hwnd && IsWindow(entry.hwnd) && entry.visible) {
-            if (ShowWindow_Original) {
-                ShowWindow_Original(entry.hwnd, SW_HIDE);
-            } else {
-                ShowWindow(entry.hwnd, SW_HIDE);
-            }
-            entry.visible = false;
-        }
+        HideMirrorEntry(entry);
     }
 }
 
@@ -459,6 +565,7 @@ void SyncMirrorsOnWorkerThread() {
 
     HWND src = g_confirmatorHwnd.load(std::memory_order_acquire);
     if (!src || !IsWindow(src)) {
+        g_weCloakedSource = false;
         if (src) {
             g_confirmatorHwnd.compare_exchange_strong(src, nullptr, std::memory_order_acq_rel);
         }
@@ -469,13 +576,15 @@ void SyncMirrorsOnWorkerThread() {
     const BOOL srcVisible = IsWindowVisible(src);
     DWORD cloaked = 0;
     DwmGetWindowAttribute(src, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+    const bool cloakedBySystem = (cloaked != 0) && !g_weCloakedSource;
 
     RECT srcRect{};
-    if (!srcVisible || cloaked != 0 || !GetWindowRect(src, &srcRect)) {
+    if (!srcVisible || cloakedBySystem || !GetWindowRect(src, &srcRect)) {
         if (g_lastSourceVisible) {
             Wh_Log(L"Primary OSD hidden/cloaked (visible=%d, cloaked=%lu)", srcVisible, cloaked);
             g_lastSourceVisible = false;
         }
+        SetSourceCloaked(src, false);
         HideAllMirrors();
         return;
     }
@@ -486,6 +595,7 @@ void SyncMirrorsOnWorkerThread() {
         if (g_lastSourceVisible) {
             g_lastSourceVisible = false;
         }
+        SetSourceCloaked(src, false);
         HideAllMirrors();
         return;
     }
@@ -508,6 +618,7 @@ void SyncMirrorsOnWorkerThread() {
     EnumDisplayMonitors(nullptr, nullptr, EnumMonitorsCallback, reinterpret_cast<LPARAM>(&monitors));
 
     if (monitors.size() <= 1) {
+        SetSourceCloaked(src, false);
         DestroyAllMirrors();
         return;
     }
@@ -516,6 +627,7 @@ void SyncMirrorsOnWorkerThread() {
     MONITORINFO srcMonInfo{};
     srcMonInfo.cbSize = sizeof(MONITORINFO);
     if (!srcMon || !GetMonitorInfoW(srcMon, &srcMonInfo)) {
+        SetSourceCloaked(src, false);
         HideAllMirrors();
         return;
     }
@@ -530,6 +642,14 @@ void SyncMirrorsOnWorkerThread() {
     }
 
     const DWORD positionIndex = ReadConfirmatorPositionIndex();
+    const DisplayMode displayMode = g_displayMode.load(std::memory_order_acquire);
+    const HMONITOR targetSecondaryMon = ResolveTargetSecondaryMonitor(displayMode, srcMon);
+
+    const bool hidePrimaryWhenSecondaryTargeted =
+        (displayMode == DisplayMode::OnlyCursorMonitor ||
+         displayMode == DisplayMode::OnlyActiveWindowMonitor) &&
+        (targetSecondaryMon != nullptr);
+    SetSourceCloaked(src, hidePrimaryWhenSecondaryTargeted);
 
     // Remove stale mirrors (disconnected monitors or monitor that became primary).
     for (auto it = g_mirrors.begin(); it != g_mirrors.end();) {
@@ -548,9 +668,20 @@ void SyncMirrorsOnWorkerThread() {
         }
     }
 
-    // Update or create mirrors on every secondary monitor.
+    // Update or create mirrors on matching secondary monitors.
     for (const auto& mon : monitors) {
         if (mon.hMon == srcMon) {
+            continue;
+        }
+
+        const bool shouldShowOnMonitor =
+            (displayMode == DisplayMode::AllMonitors) || (mon.hMon == targetSecondaryMon);
+
+        if (!shouldShowOnMonitor) {
+            auto it = g_mirrors.find(mon.hMon);
+            if (it != g_mirrors.end()) {
+                HideMirrorEntry(it->second);
+            }
             continue;
         }
 
@@ -743,6 +874,7 @@ DWORD WINAPI WorkerThreadProc(LPVOID) {
         g_locationWinEventHook = nullptr;
     }
 
+    SetSourceCloaked(g_confirmatorHwnd.load(std::memory_order_acquire), false);
     DestroyAllMirrors();
     g_coordinatorHwnd.store(nullptr, std::memory_order_release);
 
@@ -823,10 +955,11 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.1.2)");
+    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.2.0)");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);
+    LoadSettings();
 
     HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
     if (kernel32) {
@@ -934,6 +1067,12 @@ BOOL Wh_ModInit() {
     }
 
     return TRUE;
+}
+
+void Wh_ModSettingsChanged() {
+    Wh_Log(L"Settings changed");
+    LoadSettings();
+    RequestSync();
 }
 
 void Wh_ModUninit() {

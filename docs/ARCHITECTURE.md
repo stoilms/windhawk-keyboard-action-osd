@@ -34,6 +34,7 @@ flowchart LR
 - **Non-blocking shell safety:** Hook callbacks perform an O(1) pointer check once the confirmator HWND is cached and asynchronously `PostMessageW` a coalesced `WM_APP_SYNC` to a dedicated mod UI thread. The worker thread owns all mirror HWNDs and DWM thumbnail handles, guaranteeing zero deadlocks and clean teardown on `Wh_ModUninit()`.
 
 ### Known Tradeoffs
+- **Non-interactive secondary mirrors:** Mirrored OSDs on non-primary monitors are display-only and click-through (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`). Only the native OSD on the primary monitor is interactive (e.g., clicking the volume icon to mute/unmute).
 - **Mixed-DPI scaling:** Mirror thumbnails are GPU-scaled from the primary monitor's OSD bitmap to each secondary monitor's DPI (`dstDpi / srcDpi`). Scaling down (e.g., 150% → 100%) is sharp; scaling up (e.g., 100% → 200%) may appear slightly softer than native vector XAML.
 - **Acrylic backdrop sampling:** Because the mirror displays the composited primary OSD pixels, any subtle background tint from the pill's translucent backdrop reflects the primary monitor's background.
 - **Exclusive fullscreen:** Hardware-flipped exclusive DirectX/Vulkan fullscreen apps bypass DWM composition on secondary monitors just as they do for the native OSD on the primary monitor.
