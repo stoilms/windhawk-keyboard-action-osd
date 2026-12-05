@@ -43,6 +43,12 @@ privacy, etc.) onto **all connected monitors simultaneously**.
 
 ## Compatibility
 - Windows 11 (22H2, 23H2, 24H2, 25H2, 26H2+).
+
+## Limitations
+- **Mirrored OSDs are non-interactive:** Only the native OSD on the primary
+  monitor is interactive (for example, clicking the volume icon with the mouse
+  to mute/unmute). Mirrored OSDs on secondary monitors are display-only and
+  click-through.
 */
 // ==/WindhawkModReadme==
 

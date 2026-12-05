@@ -29,6 +29,10 @@ Windows 11 currently only shows these indicators on the primary monitor and only
 - [Roadmap & Planned Features](./docs/ROADMAP.md) — Prioritized milestones for v0.2+ (display modes, fullscreen suppression, per-monitor filtering, Windhawk marketplace polish, and future backlog).
 - [Testing & Debugging Guide](./docs/TESTING.md) — How to enable Windhawk debug logs, verify behavior on a multi-monitor Windows 11 machine, and diagnose edge cases.
 
+## Known Limitations
+
+- **Mirrored OSDs are non-interactive:** Only the native OSD on the primary monitor is interactive (for example, clicking the volume icon with the mouse while the OSD is displayed to toggle mute). Mirrored OSDs shown on non-primary monitors are display-only and click-through.
+
 ## Compatibility
 
 - **OS:** Windows 11 (22H2, 23H2, 24H2, 25H2, 26H2+)
