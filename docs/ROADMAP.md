@@ -7,9 +7,10 @@ v0.2.0 delivers the native Windows 11 keyboard-action OSD across multiple monito
 ### 1. v0.2.0 — Display Mode (`displayMode`) *(Implemented — pending verification)*
 - Windhawk Settings UI (`WindhawkModSettings`) with live reload (`Wh_ModSettingsChanged`):
   - **`allMonitors`** *(default)* — Show the OSD on all connected monitors simultaneously.
-  - **`cursorMonitor`** — Show on primary + mirror onto the monitor currently containing the mouse cursor.
-  - **`activeWindowMonitor`** — Show on primary + mirror onto the monitor containing the currently focused foreground window.
-- **`hideOnPrimaryMonitor`** *(default: `false`)* — Cloak the native OSD on the primary monitor (`DWMWA_CLOAK`) so it only appears on mirrored secondary monitor(s).
+  - **`primaryAndCursorMonitor`** — Show on primary + mirror onto the monitor currently containing the mouse cursor.
+  - **`primaryAndActiveWindowMonitor`** — Show on primary + mirror onto the monitor containing the currently focused foreground window.
+  - **`onlyCursorMonitor`** — Show only on the monitor currently containing the mouse cursor (cloaks primary OSD via `DWMWA_CLOAK` when cursor is on a secondary monitor).
+  - **`onlyActiveWindowMonitor`** — Show only on the monitor containing the currently focused foreground window (cloaks primary OSD via `DWMWA_CLOAK` when active window is on a secondary monitor).
 
 ### 2. v0.3.0 — Skip Fullscreen Monitors (`skipFullscreenMonitors`) *(Next)*
 - Automatically suppress the mirrored OSD on any secondary monitor running a borderless fullscreen video or game (e.g., fullscreen YouTube/Plex/Netflix or a game on monitor 2 while adjusting volume from monitor 1).

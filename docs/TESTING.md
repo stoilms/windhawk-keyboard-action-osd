@@ -28,9 +28,10 @@ Primary OSD hidden/cloaked (visible=0, cloaked=0)
 - [x] **Brightness keys (Up / Down) & Mic control:** Native brightness and mic OSDs appear in full on the very first keypress across all monitors.
 - [x] **Rounded corners & transparency:** Mirrored OSD pill renders cleanly over desktop wallpapers with no opaque corner box.
 - [ ] **Display Mode (`allMonitors`):** OSD appears on primary and all secondary monitors simultaneously.
-- [ ] **Display Mode (`cursorMonitor`):** Move mouse cursor to a secondary monitor and press Volume/Brightness → OSD appears on primary + that secondary monitor (and stays hidden on any other secondary monitor). Move cursor back to primary → OSD appears only on primary.
-- [ ] **Display Mode (`activeWindowMonitor`):** Focus a window on a secondary monitor and press Volume/Brightness → OSD appears on primary + that secondary monitor even if the mouse cursor is elsewhere. Focus a window on primary → OSD appears only on primary.
-- [ ] **Hide on primary monitor (`hideOnPrimaryMonitor`):** Enable `Hide OSD on primary monitor` in Windhawk's **Settings** tab and press Volume/Brightness → OSD does not appear on the primary monitor, while live animated mirrors still appear cleanly on secondary monitor(s). Disable the toggle (or unload the mod) → primary OSD reappears immediately.
+- [ ] **Display Mode (`primaryAndCursorMonitor`):** Cursor on secondary → OSD appears on primary + that secondary monitor. Cursor on primary → OSD appears on primary only.
+- [ ] **Display Mode (`primaryAndActiveWindowMonitor`):** Active window on secondary → OSD appears on primary + that secondary monitor. Active window on primary → OSD appears on primary only.
+- [ ] **Display Mode (`onlyCursorMonitor`):** Cursor on secondary → OSD appears **only** on that secondary monitor (primary is cloaked). Cursor on primary → OSD appears **only** on primary.
+- [ ] **Display Mode (`onlyActiveWindowMonitor`):** Active window on secondary → OSD appears **only** on that secondary monitor (primary is cloaked). Active window on primary → OSD appears **only** on primary.
 - [ ] **Live settings reload:** Switching `Display mode` in Windhawk's **Settings** tab takes effect immediately without restarting `explorer.exe`.
 - [ ] **Position setting sync:** Open `Settings → System → Notifications → Indicators from keyboard actions → Position of on-screen indicators` and switch between **Bottom center**, **Top left**, and **Top center**. Verify secondary monitors immediately match the new position without restarting `explorer.exe`.
 - [ ] **Mixed DPI:** Test with different scale factors (e.g., 150% primary + 100% secondary) and confirm proportional sizing and edge margins.

@@ -6,8 +6,7 @@ Windows 11 currently only shows these indicators on the primary monitor and only
 
 ## Features (v0.2.0)
 
-- **Display Mode settings (live reload):** Choose between **All monitors** (default), **Primary + monitor with mouse cursor**, or **Primary + monitor with active window** directly in Windhawk's mod settings.
-- **Hide on primary monitor (optional):** Cloak the native OSD on the primary monitor so it only appears on mirrored secondary monitor(s).
+- **Display Mode settings (live reload):** Choose between **All monitors** *(default)*, **Primary + monitor with mouse cursor**, **Primary + monitor with active window**, **Only monitor with mouse cursor**, or **Only monitor with active window** directly in Windhawk's mod settings.
 - **Show on all monitors:** Mirrors the native Windows 11 OSD live onto every secondary display (or the selected target display).
 - **100% native UI & animations:** Preserves Windows 11's Fluent design, Light/Dark themes, High Contrast mode, Lottie animated icons, and fade animations via GPU-composited DWM live thumbnails.
 - **All keyboard-action indicators:** Verified working across volume, screen brightness, mic/mute control, and supported for keyboard brightness, airplane mode, camera privacy, and text indicators.

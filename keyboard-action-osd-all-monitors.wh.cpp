@@ -20,11 +20,12 @@ Display (volume, brightness, keyboard brightness, mute, airplane mode, camera
 privacy, etc.) onto **all connected monitors simultaneously**.
 
 ## Features (v0.2.0)
-- **Display Mode settings (live reload):** Choose between showing the OSD on
-  **All monitors** (default), **Primary + monitor with mouse cursor**, or
-  **Primary + monitor with active window**.
-- **Hide on primary monitor (optional):** Cloak the native OSD on the primary
-  monitor so it only appears on mirrored secondary monitor(s).
+- **Display Mode settings (live reload):** Choose between:
+  - **All monitors** *(default)*
+  - **Primary + monitor with mouse cursor**
+  - **Primary + monitor with active window**
+  - **Only monitor with mouse cursor**
+  - **Only monitor with active window**
 - **Native Windows 11 look & animations:** Uses live DWM thumbnails of the
   primary `Hardware Confirmator` XAML window, preserving Fluent visuals, Light
   and Dark themes, High Contrast mode, Lottie icons, and fade animations.
@@ -49,14 +50,13 @@ privacy, etc.) onto **all connected monitors simultaneously**.
 /*
 - displayMode: allMonitors
   $name: Display mode
-  $description: Choose which monitors display the mirrored keyboard-action OSD.
+  $description: Choose which monitor(s) display the keyboard-action OSD.
   $options:
   - allMonitors: All monitors
-  - cursorMonitor: Primary + monitor with mouse cursor
-  - activeWindowMonitor: Primary + monitor with active window
-- hideOnPrimaryMonitor: false
-  $name: Hide OSD on primary monitor
-  $description: Cloaks the native OSD on the primary monitor so it only appears on mirrored secondary monitor(s).
+  - primaryAndCursorMonitor: Primary + monitor with mouse cursor
+  - primaryAndActiveWindowMonitor: Primary + monitor with active window
+  - onlyCursorMonitor: Only monitor with mouse cursor
+  - onlyActiveWindowMonitor: Only monitor with active window
 */
 // ==/WindhawkModSettings==
 
@@ -145,8 +145,10 @@ CreateWindowInBand_t g_createWindowInBand = nullptr;
 
 enum class DisplayMode {
     AllMonitors,
-    CursorMonitor,
-    ActiveWindowMonitor,
+    PrimaryAndCursorMonitor,
+    PrimaryAndActiveWindowMonitor,
+    OnlyCursorMonitor,
+    OnlyActiveWindowMonitor,
 };
 
 DWORD g_currentPid = 0;
@@ -155,7 +157,6 @@ std::atomic<HWND> g_confirmatorHwnd{nullptr};
 std::atomic<HWND> g_coordinatorHwnd{nullptr};
 std::atomic<bool> g_syncPending{false};
 std::atomic<DisplayMode> g_displayMode{DisplayMode::AllMonitors};
-std::atomic<bool> g_hideOnPrimary{false};
 
 HANDLE g_workerThread = nullptr;
 HANDLE g_workerReadyEvent = nullptr;
@@ -406,20 +407,19 @@ void LoadSettings() {
     PCWSTR modeStr = Wh_GetStringSetting(L"displayMode");
     DisplayMode mode = DisplayMode::AllMonitors;
     if (modeStr) {
-        if (wcscmp(modeStr, L"cursorMonitor") == 0) {
-            mode = DisplayMode::CursorMonitor;
-        } else if (wcscmp(modeStr, L"activeWindowMonitor") == 0) {
-            mode = DisplayMode::ActiveWindowMonitor;
+        if (wcscmp(modeStr, L"primaryAndCursorMonitor") == 0) {
+            mode = DisplayMode::PrimaryAndCursorMonitor;
+        } else if (wcscmp(modeStr, L"primaryAndActiveWindowMonitor") == 0) {
+            mode = DisplayMode::PrimaryAndActiveWindowMonitor;
+        } else if (wcscmp(modeStr, L"onlyCursorMonitor") == 0) {
+            mode = DisplayMode::OnlyCursorMonitor;
+        } else if (wcscmp(modeStr, L"onlyActiveWindowMonitor") == 0) {
+            mode = DisplayMode::OnlyActiveWindowMonitor;
         }
         Wh_FreeStringSetting(modeStr);
     }
     g_displayMode.store(mode, std::memory_order_release);
-
-    const bool hideOnPrimary = Wh_GetIntSetting(L"hideOnPrimaryMonitor") != 0;
-    g_hideOnPrimary.store(hideOnPrimary, std::memory_order_release);
-
-    Wh_Log(L"Settings loaded: displayMode=%d, hideOnPrimaryMonitor=%d",
-           static_cast<int>(mode), hideOnPrimary ? 1 : 0);
+    Wh_Log(L"Settings loaded: displayMode=%d", static_cast<int>(mode));
 }
 
 void SetSourceCloaked(HWND src, bool cloak) {
@@ -447,7 +447,7 @@ void SetSourceCloaked(HWND src, bool cloak) {
 }
 
 HMONITOR ResolveTargetSecondaryMonitor(DisplayMode mode, HMONITOR srcMon) {
-    if (mode == DisplayMode::CursorMonitor) {
+    if (mode == DisplayMode::PrimaryAndCursorMonitor || mode == DisplayMode::OnlyCursorMonitor) {
         POINT pt{};
         if (GetCursorPos(&pt)) {
             HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
@@ -456,7 +456,8 @@ HMONITOR ResolveTargetSecondaryMonitor(DisplayMode mode, HMONITOR srcMon) {
         return nullptr;
     }
 
-    if (mode == DisplayMode::ActiveWindowMonitor) {
+    if (mode == DisplayMode::PrimaryAndActiveWindowMonitor ||
+        mode == DisplayMode::OnlyActiveWindowMonitor) {
         HWND fg = GetForegroundWindow();
         if (fg && IsWindow(fg)) {
             HMONITOR mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
@@ -593,9 +594,6 @@ void SyncMirrorsOnWorkerThread() {
         return;
     }
 
-    const bool hideOnPrimary = g_hideOnPrimary.load(std::memory_order_acquire);
-    SetSourceCloaked(src, hideOnPrimary);
-
     if (!g_lastSourceVisible) {
         Wh_Log(L"Primary OSD shown: rect=(%ld,%ld)-(%ld,%ld) size=%dx%d",
                srcRect.left, srcRect.top, srcRect.right, srcRect.bottom, srcW, srcH);
@@ -614,6 +612,7 @@ void SyncMirrorsOnWorkerThread() {
     EnumDisplayMonitors(nullptr, nullptr, EnumMonitorsCallback, reinterpret_cast<LPARAM>(&monitors));
 
     if (monitors.size() <= 1) {
+        SetSourceCloaked(src, false);
         DestroyAllMirrors();
         return;
     }
@@ -622,6 +621,7 @@ void SyncMirrorsOnWorkerThread() {
     MONITORINFO srcMonInfo{};
     srcMonInfo.cbSize = sizeof(MONITORINFO);
     if (!srcMon || !GetMonitorInfoW(srcMon, &srcMonInfo)) {
+        SetSourceCloaked(src, false);
         HideAllMirrors();
         return;
     }
@@ -638,6 +638,12 @@ void SyncMirrorsOnWorkerThread() {
     const DWORD positionIndex = ReadConfirmatorPositionIndex();
     const DisplayMode displayMode = g_displayMode.load(std::memory_order_acquire);
     const HMONITOR targetSecondaryMon = ResolveTargetSecondaryMonitor(displayMode, srcMon);
+
+    const bool hidePrimaryWhenSecondaryTargeted =
+        (displayMode == DisplayMode::OnlyCursorMonitor ||
+         displayMode == DisplayMode::OnlyActiveWindowMonitor) &&
+        (targetSecondaryMon != nullptr);
+    SetSourceCloaked(src, hidePrimaryWhenSecondaryTargeted);
 
     // Remove stale mirrors (disconnected monitors or monitor that became primary).
     for (auto it = g_mirrors.begin(); it != g_mirrors.end();) {
