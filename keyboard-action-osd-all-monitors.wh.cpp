@@ -2,7 +2,7 @@
 // @id              keyboard-action-osd-all-monitors
 // @name            Keyboard Action OSD on All Monitors
 // @description     Shows the Windows 11 volume, brightness, and hardware keyboard-action OSD on all connected monitors simultaneously
-// @version         0.1.1
+// @version         0.1.2
 // @author          stoilms
 // @github          https://github.com/stoilms/windhawk-keyboard-action-osd
 // @include         explorer.exe
@@ -108,11 +108,13 @@ using CreateWindowInBand_t = HWND(WINAPI*)(DWORD dwExStyle,
                                            DWORD dwBand);
 
 using SetWindowPos_t = decltype(&SetWindowPos);
+using MoveWindow_t = decltype(&MoveWindow);
 using ShowWindow_t = decltype(&ShowWindow);
 using DwmSetWindowAttribute_t = decltype(&DwmSetWindowAttribute);
 using DestroyWindow_t = decltype(&DestroyWindow);
 
 SetWindowPos_t SetWindowPos_Original = nullptr;
+MoveWindow_t MoveWindow_Original = nullptr;
 ShowWindow_t ShowWindow_Original = nullptr;
 DwmSetWindowAttribute_t DwmSetWindowAttribute_Original = nullptr;
 DestroyWindow_t DestroyWindow_Original = nullptr;
@@ -141,6 +143,8 @@ struct MirrorEntry {
 // Owned exclusively by the worker UI thread.
 std::unordered_map<HMONITOR, MirrorEntry> g_mirrors;
 bool g_lastSourceVisible = false;
+RECT g_lastSourceRect{};
+HWINEVENTHOOK g_locationWinEventHook = nullptr;
 
 bool GetWindowThreadDesc(DWORD tid, std::wstring& outDesc) {
     outDesc.clear();
@@ -490,6 +494,14 @@ void SyncMirrorsOnWorkerThread() {
         Wh_Log(L"Primary OSD shown: rect=(%ld,%ld)-(%ld,%ld) size=%dx%d",
                srcRect.left, srcRect.top, srcRect.right, srcRect.bottom, srcW, srcH);
         g_lastSourceVisible = true;
+        g_lastSourceRect = srcRect;
+    } else if (srcRect.left != g_lastSourceRect.left ||
+               srcRect.top != g_lastSourceRect.top ||
+               srcRect.right != g_lastSourceRect.right ||
+               srcRect.bottom != g_lastSourceRect.bottom) {
+        Wh_Log(L"Primary OSD resized/moved: rect=(%ld,%ld)-(%ld,%ld) size=%dx%d",
+               srcRect.left, srcRect.top, srcRect.right, srcRect.bottom, srcW, srcH);
+        g_lastSourceRect = srcRect;
     }
 
     std::vector<MonitorRecord> monitors;
@@ -579,6 +591,17 @@ void SyncMirrorsOnWorkerThread() {
         const int dstW = dstRect.right - dstRect.left;
         const int dstH = dstRect.bottom - dstRect.top;
 
+        const UINT swpFlags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+        if (SetWindowPos_Original) {
+            SetWindowPos_Original(entry.hwnd, HWND_TOPMOST, dstRect.left, dstRect.top, dstW, dstH, swpFlags);
+        } else {
+            SetWindowPos(entry.hwnd, HWND_TOPMOST, dstRect.left, dstRect.top, dstW, dstH, swpFlags);
+        }
+        entry.visible = true;
+
+        SIZE thumbSrcSize{};
+        DwmQueryThumbnailSourceSize(entry.thumbnail, &thumbSrcSize);
+
         DWM_THUMBNAIL_PROPERTIES props{};
         props.dwFlags = DWM_TNP_RECTDESTINATION |
                         DWM_TNP_VISIBLE |
@@ -601,13 +624,10 @@ void SyncMirrorsOnWorkerThread() {
             }
         }
 
-        const UINT swpFlags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
-        if (SetWindowPos_Original) {
-            SetWindowPos_Original(entry.hwnd, HWND_TOPMOST, dstRect.left, dstRect.top, dstW, dstH, swpFlags);
-        } else {
-            SetWindowPos(entry.hwnd, HWND_TOPMOST, dstRect.left, dstRect.top, dstW, dstH, swpFlags);
-        }
-        entry.visible = true;
+        Wh_Log(L"Synced mirror %p: srcDpi=%ux%u dstDpi=%ux%u thumbSrc=%ldx%ld dstRect=(%ld,%ld)-(%ld,%ld) dstSize=%dx%d",
+               entry.hwnd, srcDpiX, srcDpiY, dstDpiX, dstDpiY,
+               thumbSrcSize.cx, thumbSrcSize.cy,
+               dstRect.left, dstRect.top, dstRect.right, dstRect.bottom, dstW, dstH);
     }
 }
 
@@ -649,6 +669,21 @@ LRESULT CALLBACK CoordinatorWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
     }
 }
 
+void CALLBACK LocationWinEventProc(HWINEVENTHOOK,
+                                   DWORD event,
+                                   HWND hwnd,
+                                   LONG idObject,
+                                   LONG idChild,
+                                   DWORD,
+                                   DWORD) {
+    if (event != EVENT_OBJECT_LOCATIONCHANGE || idObject != OBJID_WINDOW || idChild != CHILDID_SELF) {
+        return;
+    }
+    if (hwnd && hwnd == g_confirmatorHwnd.load(std::memory_order_acquire)) {
+        SyncMirrorsOnWorkerThread();
+    }
+}
+
 DWORD WINAPI WorkerThreadProc(LPVOID) {
     HINSTANCE hInst = GetModuleHandleW(nullptr);
 
@@ -679,6 +714,18 @@ DWORD WINAPI WorkerThreadProc(LPVOID) {
         nullptr);
 
     g_coordinatorHwnd.store(coordHwnd, std::memory_order_release);
+
+    if (coordHwnd) {
+        g_locationWinEventHook = SetWinEventHook(
+            EVENT_OBJECT_LOCATIONCHANGE,
+            EVENT_OBJECT_LOCATIONCHANGE,
+            nullptr,
+            LocationWinEventProc,
+            g_currentPid,
+            0,
+            WINEVENT_OUTOFCONTEXT);
+    }
+
     if (g_workerReadyEvent) {
         SetEvent(g_workerReadyEvent);
     }
@@ -689,6 +736,11 @@ DWORD WINAPI WorkerThreadProc(LPVOID) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+    }
+
+    if (g_locationWinEventHook) {
+        UnhookWinEvent(g_locationWinEventHook);
+        g_locationWinEventHook = nullptr;
     }
 
     DestroyAllMirrors();
@@ -718,6 +770,19 @@ BOOL WINAPI SetWindowPos_Hook(HWND hWnd,
                               int cy,
                               UINT uFlags) {
     BOOL result = SetWindowPos_Original(hWnd, hWndInsertAfter, X, Y, cx, cy, uFlags);
+    if (result && hWnd) {
+        TrackIfConfirmatorAndSync(hWnd);
+    }
+    return result;
+}
+
+BOOL WINAPI MoveWindow_Hook(HWND hWnd,
+                            int X,
+                            int Y,
+                            int nWidth,
+                            int nHeight,
+                            BOOL bRepaint) {
+    BOOL result = MoveWindow_Original(hWnd, X, Y, nWidth, nHeight, bRepaint);
     if (result && hWnd) {
         TrackIfConfirmatorAndSync(hWnd);
     }
@@ -758,7 +823,7 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.1.1)");
+    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.1.2)");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);
@@ -828,6 +893,14 @@ BOOL Wh_ModInit() {
                             reinterpret_cast<void*>(SetWindowPos_Hook),
                             reinterpret_cast<void**>(&SetWindowPos_Original))) {
         Wh_Log(L"Failed to hook SetWindowPos");
+        cleanupOnHookFailure();
+        return FALSE;
+    }
+
+    if (!Wh_SetFunctionHook(reinterpret_cast<void*>(MoveWindow),
+                            reinterpret_cast<void*>(MoveWindow_Hook),
+                            reinterpret_cast<void**>(&MoveWindow_Original))) {
+        Wh_Log(L"Failed to hook MoveWindow");
         cleanupOnHookFailure();
         return FALSE;
     }
