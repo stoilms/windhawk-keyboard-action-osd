@@ -2,7 +2,7 @@
 // @id              win11-multi-monitor-osd
 // @name            Windows 11 Multi-Monitor OSD
 // @description     Show Windows 11's native volume, brightness, and keyboard-action OSD across multiple monitors with display mode, fullscreen hiding, and per-monitor filtering
-// @version         1.0-rc4
+// @version         1.0-rc5
 // @author          stoilms
 // @github          https://github.com/stoilms
 // @twitter         https://x.com/stoilms
@@ -10,7 +10,6 @@
 // @license         Apache-2.0
 // @include         explorer.exe
 // @architecture    x86-64
-// @architecture    arm64
 // @compilerOptions -ldwmapi -lshcore -ladvapi32
 // ==/WindhawkMod==
 
@@ -1340,7 +1339,7 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Windows 11 Multi-Monitor OSD (v1.0-rc4)");
+    Wh_Log(L"Initializing Windows 11 Multi-Monitor OSD");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);
