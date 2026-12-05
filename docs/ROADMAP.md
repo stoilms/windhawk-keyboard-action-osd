@@ -1,6 +1,6 @@
 # Roadmap & Planned Features
 
-v0.5-rc1 builds on v0.4 by throttling fullscreen window scans while a key is held down and trimming noisy per-sync debug logs.
+v0.5 builds on v0.4 by throttling fullscreen window scans while a key is held down and trimming noisy per-sync debug logs.
 
 ## Versioning Policy
 
@@ -24,7 +24,7 @@ v0.5-rc1 builds on v0.4 by throttling fullscreen window scans while a key is hel
 - Allow users to exclude or include specific monitors using comma-separated spatial monitor numbers (`1, 2, 3` ordered left-to-right, then top-to-bottom; whitespace around commas ignored).
 - Supports **`exclude`** *(default)* and **`include`** filter modes (empty list disables filtering), enforced across all monitors including the primary monitor regardless of Display mode.
 
-### 4. v0.5 — Performance & Logging Polish *(In progress: v0.5-rc1)*
+### 4. v0.5 — Performance & Logging Polish *(Verified)*
 - Throttle per-monitor `EnumWindows` fullscreen scans (~400 ms cache while the OSD remains visible; immediate fresh scan on initial show, display change, and settings change).
 - Trim noisy per-sync `Wh_Log` messages while preserving lifecycle, monitor layout, and error logs.
 

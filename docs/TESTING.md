@@ -9,10 +9,10 @@ Use this checklist and debugging workflow when testing new builds or changes on 
 3. Click **Show log output** (opens the live log viewer).
 4. Press **Volume Up / Volume Down** or **Brightness Up / Brightness Down**.
 
-### Expected Healthy Log Output (v0.5-rc1)
+### Expected Healthy Log Output (v0.5)
 
 ```text
-Initializing Keyboard Action OSD on All Monitors (v0.5-rc1)
+Initializing Keyboard Action OSD on All Monitors (v0.5)
 Settings loaded: displayMode=0, skipFullscreenMonitors=0, monitorFilterMode=exclude, filteredMonitors='' (count=0)
 APIs resolved: GetThreadDescription=0x..., GetWindowBand=0x..., CreateWindowInBand=0x...
 Monitors (left-to-right, top-to-bottom): count=2
@@ -55,9 +55,9 @@ Uncloaked primary OSD window 0x... (when previously cloaked)
 - [x] **Whitespace & empty list tolerance:** Test formats like `1,2`, `1, 2`, and ` 2 , 3 , ` → parsed identically; verify an empty `Filtered monitor numbers` field disables filtering in both `Exclude` and `Include` modes.
 - [x] **Live reload:** Changing **Monitor filter mode** or **Filtered monitor numbers** in Windhawk's **Settings** tab takes effect immediately without restarting `explorer.exe`.
 
-### v0.5-rc1 Verification Items
-- [ ] **Throttled fullscreen scan & quiet logs:** Enable **Hide on fullscreen monitors**, hold Volume Up/Down continuously for a couple seconds, and verify smooth responsiveness and clean `Mod logs` without per-tick `Synced mirror` / `Skipping mirror` spam.
-- [ ] **Clean mod disable/re-enable:** Trigger the OSD (including in a mode where primary is cloaked, e.g. `Only monitor with mouse cursor` on a secondary monitor), toggle the mod **OFF** in Windhawk → verify no ghost mirror overlays remain, the primary OSD reappears normally on key press, and `explorer.exe` remains stable. Toggle the mod **ON** again → verify multi-monitor mirroring resumes immediately without restarting `explorer.exe`.
+### Verified in v0.5
+- [x] **Throttled fullscreen scan & quiet logs:** Enable **Hide on fullscreen monitors**, hold Volume Up/Down continuously for a couple seconds, and verify smooth responsiveness and clean `Mod logs` without per-tick `Synced mirror` / `Skipping mirror` spam.
+- [x] **Clean mod disable/re-enable:** Trigger the OSD (including in a mode where primary is cloaked, e.g. `Only monitor with mouse cursor` on a secondary monitor), toggle the mod **OFF** in Windhawk → verify no ghost mirror overlays remain, the primary OSD reappears normally on key press, and `explorer.exe` remains stable. Toggle the mod **ON** again → verify multi-monitor mirroring resumes immediately without restarting `explorer.exe`.
 
 ### Remaining Pre-v1.0 Verification Items
 - [x] **Position setting sync:** Open `Settings → System → Notifications → Indicators from keyboard actions → Position of on-screen indicators` and switch between **Bottom center**, **Top left**, and **Top center**. Verify secondary monitors immediately match the new position without restarting `explorer.exe`.
