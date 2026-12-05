@@ -4,7 +4,7 @@ A [Windhawk](https://windhawk.net/) mod for Windows 11 that displays the native 
 
 Windows 11 currently only shows these indicators on the primary monitor and only allows choosing their position (`Bottom center`, `Top left`, `Top center`) on that single screen.
 
-## Features (v0.3.0)
+## Features (v0.3-rc1)
 
 - **Display Mode settings (live reload):** Choose between **All monitors** *(default)*, **Primary + monitor with mouse cursor**, **Primary + monitor with active window**, **Only monitor with mouse cursor**, or **Only monitor with active window** directly in Windhawk's mod settings.
 - **Skip fullscreen monitors (optional):** Automatically suppress the OSD on any monitor (primary or secondary) currently running a borderless fullscreen video, game, or app.
@@ -27,7 +27,7 @@ Windows 11 currently only shows these indicators on the primary monitor and only
 ## Documentation
 
 - [Architecture & Windows 11 Internals](./docs/ARCHITECTURE.md) — How `Windows.Internal.HardwareConfirmator.dll`, `XamlExplorerHostIslandWindow`, Z-order bands, and DWM thumbnail mirroring work.
-- [Roadmap & Planned Features](./docs/ROADMAP.md) — Prioritized milestones for v0.2+ (display modes, fullscreen suppression, per-monitor filtering, Windhawk marketplace polish, and future backlog).
+- [Roadmap & Planned Features](./docs/ROADMAP.md) — Prioritized milestones for v0.3–v1.0 (display modes, fullscreen suppression, per-monitor filtering, Windhawk marketplace polish, and future backlog).
 - [Testing & Debugging Guide](./docs/TESTING.md) — How to enable Windhawk debug logs, verify behavior on a multi-monitor Windows 11 machine, and diagnose edge cases.
 
 ## Known Limitations

@@ -9,10 +9,10 @@ Use this checklist and debugging workflow when testing new builds or changes on 
 3. Click **Show log output** (opens the live log viewer).
 4. Press **Volume Up / Volume Down** or **Brightness Up / Brightness Down**.
 
-### Expected Healthy Log Output (v0.3.0)
+### Expected Healthy Log Output (v0.3-rc1)
 
 ```text
-Initializing Keyboard Action OSD on All Monitors (v0.3.0)
+Initializing Keyboard Action OSD on All Monitors (v0.3-rc1)
 Settings loaded: displayMode=0, skipFullscreenMonitors=0
 APIs resolved: GetThreadDescription=0x..., GetWindowBand=0x..., CreateWindowInBand=0x...
 Found existing Hardware Confirmator window on init: 0x... (or Detected Hardware Confirmator window: 0x...)
@@ -29,7 +29,7 @@ Uncloaked primary OSD window 0x... (when previously cloaked)
 
 ## 2. Verification Checklist
 
-### Verified in v0.2.0
+### Verified in v0.2
 - [x] **Volume keys (Up / Down / Mute):** Native OSD appears simultaneously on primary and all secondary monitors with synchronized fade-in/out and slider updates.
 - [x] **Brightness keys (Up / Down) & Mic control:** Native brightness and mic OSDs appear in full on the very first keypress across all monitors.
 - [x] **Rounded corners & transparency:** Mirrored OSD pill renders cleanly over desktop wallpapers with no opaque corner box.
@@ -40,14 +40,14 @@ Uncloaked primary OSD window 0x... (when previously cloaked)
 - [x] **Display Mode (`onlyActiveWindowMonitor`):** Active window on secondary → OSD appears **only** on that secondary monitor (primary is cloaked). Active window on primary → OSD appears **only** on primary.
 - [x] **Live settings reload:** Switching `Display mode` in Windhawk's **Settings** tab takes effect immediately without restarting `explorer.exe`.
 
-### v0.3.0 Verification Items
+### v0.3-rc1 Verification Items
 - [ ] **Fullscreen on secondary (unfocused):** Play a fullscreen video (e.g., YouTube/VLC) or borderless game on a secondary monitor while working on the primary monitor, enable **Skip fullscreen monitors**, and press Volume/Brightness → OSD appears on primary and is skipped on the fullscreen secondary monitor.
 - [ ] **Fullscreen on primary:** Run a fullscreen video or borderless game on the primary monitor while a secondary monitor shows desktop/apps → primary OSD is cloaked and the secondary mirror still displays cleanly.
 - [ ] **Normal maximized window (no false positive):** Maximize a normal app (e.g., browser or VS Code) on a secondary monitor (including when the secondary monitor has no taskbar / taskbar is auto-hidden) → OSD is **not** skipped and still renders normally.
 - [ ] **Window covering fullscreen video:** Place a normal maximized window *over* a fullscreen video on a secondary monitor → OSD is shown again on that monitor.
 - [ ] **Live toggle:** Toggling **Skip fullscreen monitors** in Windhawk's **Settings** tab takes effect immediately without restarting `explorer.exe`.
 
-### Remaining Pre-v1.0.0 Verification Items
+### Remaining Pre-v1.0 Verification Items
 - [ ] **Position setting sync:** Open `Settings → System → Notifications → Indicators from keyboard actions → Position of on-screen indicators` and switch between **Bottom center**, **Top left**, and **Top center**. Verify secondary monitors immediately match the new position without restarting `explorer.exe`.
 - [ ] **Mixed DPI:** Test with different scale factors (e.g., 150% primary + 100% secondary) and confirm proportional sizing and edge margins.
 - [ ] **Taskbar work area:** Test with Windows' *"Show my taskbar on all displays"* both ON and OFF.
