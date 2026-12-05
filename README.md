@@ -46,6 +46,7 @@ All settings support live reload without restarting `explorer.exe`.
 - [Architecture & Windows 11 Internals](./docs/ARCHITECTURE.md) — How `Windows.Internal.HardwareConfirmator.dll`, `XamlExplorerHostIslandWindow`, Z-order bands, and DWM thumbnail mirroring work.
 - [Roadmap & Planned Features](./docs/ROADMAP.md) — Prioritized milestones for v0.3–v1.0 (display modes, fullscreen suppression, per-monitor filtering, Windhawk marketplace polish, and future backlog).
 - [Testing & Debugging Guide](./docs/TESTING.md) — How to enable Windhawk debug logs, verify behavior on a multi-monitor Windows 11 machine, and diagnose edge cases.
+- [Changelog](./CHANGELOG.md) — Full version history from v0.1.0 through current release candidates.
 
 ## Known Limitations
 
