@@ -8,7 +8,7 @@ Windows 11 currently only shows these indicators on the primary monitor and only
 
 <br clear="left"/>
 
-## Features (v1.0-rc4)
+## Features (v1.0-rc5)
 
 - **Per-monitor include/exclude filter (optional):** Exclude or include specific monitors by comma-separated monitor numbers ordered left-to-right, then top-to-bottom (e.g. `1, 2` or `2,3`), applying to all monitors including the primary monitor.
 - **Show on all monitors:** Mirrors the native Windows 11 OSD live onto every secondary display (or the selected target display).
@@ -51,6 +51,6 @@ All settings support live reload without restarting `explorer.exe`.
 ## Compatibility
 
 - **OS:** Windows 11 (22H2, 23H2, 24H2, 25H2, 26H2+)
-- **Architectures:** `x86-64`, `arm64`
+- **Architecture:** `x86-64` (64-bit Windows, including ARM64)
 - **Target Process:** `explorer.exe`
 - **Tested environment:** This mod has only been reliably tested by the author using Windhawk 1.7.3 on Windows 11 26H2.
