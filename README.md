@@ -1,5 +1,8 @@
 # Windhawk: Windows 11 Multi-Monitor OSD
 
+> [!NOTE]
+> This mod is currently awaiting review for the official Windhawk mods gallery ([ramensoftware/windhawk-mods#8376](https://github.com/ramensoftware/windhawk-mods/pull/8376)). In the meantime, it is fully usable via [manual installation](#installation-manual--development-testing) below.
+
 <img src="./docs/screenshot.jpg" alt="Windows 11 Multi-Monitor OSD" width="340" align="left" />
 
 A [Windhawk](https://windhawk.net/) mod for Windows 11 that displays the native **"Indicators from keyboard actions"** On-Screen Display (volume, brightness, keyboard brightness, mute, airplane mode, camera privacy, etc.) on **all connected monitors simultaneously**.
