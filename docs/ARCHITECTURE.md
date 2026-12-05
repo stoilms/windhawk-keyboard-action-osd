@@ -23,14 +23,14 @@ Instead of hooking private C++ symbols inside `Windows.Internal.HardwareConfirma
 flowchart LR
     Key["Hardware Key (Vol / Brightness / Mute)"] --> TwinUI["explorer.exe → twinui.dll"]
     TwinUI --> HCH["Windows.Internal.HardwareConfirmator.dll"]
-    HCH --> Primary["Primary OSD HWND\n(XamlExplorerHostIslandWindow\n'Hardware Confirmator')"]
-    Primary -->|"SetWindowPos / ShowWindow /\nDwmSetWindowAttribute(CLOAK)"| Mod["Mod Worker UI Thread\n(Inside explorer.exe)"]
+    HCH --> Primary["Primary OSD HWND\n(XamlExplorerHostIslandWindow\nHardwareConfirmator UI Thread)"]
+    Primary -->|"SetWindowPos / MoveWindow / ShowWindow /\nDwmSetWindowAttribute(CLOAK) /\nEVENT_OBJECT_LOCATIONCHANGE"| Mod["Mod Worker UI Thread\n(Inside explorer.exe)"]
     Mod -->|"DwmRegisterThumbnail +\nMatched Z-Order Band"| Secondary["Secondary Monitor Mirror HWNDs"]
 ```
 
 ### Design Benefits
-- **Zero private PDB symbol dependency:** Hooks only stable public Win32/DWM APIs (`SetWindowPos`, `ShowWindow`, `DwmSetWindowAttribute`, `DestroyWindow`), minimizing breakage across Windows updates.
-- **Exact Z-order band parity:** Because the mod executes inside `explorer.exe`, it can call `GetWindowBand(srcHwnd)` and `CreateWindowInBand(..., srcBand)` to place mirror windows in the exact same shell band as the native OSD (above taskbars, Start Menu, and borderless fullscreen apps).
+- **Zero private PDB symbol dependency:** Hooks only stable public Win32/DWM APIs (`SetWindowPos`, `MoveWindow`, `ShowWindow`, `DwmSetWindowAttribute`, `DestroyWindow`) plus a process-scoped `SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE)` to catch asynchronous post-show XAML layout resizes immediately, minimizing breakage across Windows updates.
+- **Exact Z-order band parity:** Because the mod executes inside `explorer.exe`, it queries `GetWindowBand(srcHwnd)` (observed as `band=18` on Windows 11) and calls `CreateWindowInBand(..., srcBand)` to place mirror windows in the exact same shell band as the native OSD (above taskbars, Start Menu, and borderless fullscreen apps).
 - **Non-blocking shell safety:** Hook callbacks perform an O(1) pointer check once the confirmator HWND is cached and asynchronously `PostMessageW` a coalesced `WM_APP_SYNC` to a dedicated mod UI thread. The worker thread owns all mirror HWNDs and DWM thumbnail handles, guaranteeing zero deadlocks and clean teardown on `Wh_ModUninit()`.
 
 ### Known Tradeoffs
@@ -38,6 +38,6 @@ flowchart LR
 - **Acrylic backdrop sampling:** Because the mirror displays the composited primary OSD pixels, any subtle background tint from the pill's translucent backdrop reflects the primary monitor's background.
 - **Exclusive fullscreen:** Hardware-flipped exclusive DirectX/Vulkan fullscreen apps bypass DWM composition on secondary monitors just as they do for the native OSD on the primary monitor.
 
-## 3. Future Compositing Fallback (`DwmpCreateSharedThumbnailVisual`)
+## 3. Compositing Behavior & Fallback (`DwmpCreateSharedThumbnailVisual`)
 
-v0.1.0 uses `WS_EX_NOREDIRECTIONBITMAP` + `DwmExtendFrameIntoClientArea({-1, -1, -1, -1})` + `DwmRegisterThumbnail`. If any Windows 11 build exhibits dark/opaque corner artifacts around the rounded OSD pill with `DwmRegisterThumbnail`, the planned upgrade path is binding the live source window via `DwmpCreateSharedThumbnailVisual` (`dwmapi.dll` ordinal `147`) into a DirectComposition `IDCompositionVisual` / `IDCompositionTarget` attached to the `WS_EX_NOREDIRECTIONBITMAP` mirror window.
+v0.1.2 uses `WS_EX_NOREDIRECTIONBITMAP` + `DwmExtendFrameIntoClientArea({-1, -1, -1, -1})` + `DwmRegisterThumbnail`, resizing/showing the mirror HWND before updating thumbnail properties. Live testing on Windows 11 confirmed crisp rounded corners, clean outer transparency, and synchronized animations with zero opaque corner artifacts. If a future Windows build ever exhibits corner artifacts with `DwmRegisterThumbnail`, the planned fallback is binding the live source window via `DwmpCreateSharedThumbnailVisual` (`dwmapi.dll` ordinal `147`) into a DirectComposition `IDCompositionVisual` / `IDCompositionTarget`.

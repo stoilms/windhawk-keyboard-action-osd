@@ -1,6 +1,6 @@
 # Roadmap & Planned Features
 
-v0.1.0 intentionally stays focused on the core goal: **showing the native Windows 11 keyboard-action OSD on all connected monitors simultaneously**, automatically matching Windows Settings' position.
+v0.1.2 delivers the verified core feature: **showing the native Windows 11 keyboard-action OSD on all connected monitors simultaneously**, automatically matching Windows Settings' position with clean rounded-corner transparency and instant post-show resize sync.
 
 The following settings and enhancements are planned for future versions (v0.2+):
 

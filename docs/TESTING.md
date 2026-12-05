@@ -1,6 +1,6 @@
 # Testing & Debugging Guide
 
-Since v0.1.0 is designed for testing on a multi-monitor Windows 11 machine with Windhawk installed, follow this checklist and debugging workflow.
+Since v0.1.2 has been verified on multi-monitor Windows 11 with Windhawk, use this checklist and debugging workflow when testing new builds or changes.
 
 ## 1. Enabling Mod Debug Logs in Windhawk
 
@@ -12,23 +12,25 @@ Since v0.1.0 is designed for testing on a multi-monitor Windows 11 machine with 
 ### Expected Healthy Log Output
 
 ```text
-Initializing Keyboard Action OSD on All Monitors (v0.1.0)
-Band APIs resolved: GetWindowBand=0x..., CreateWindowInBand=0x...
-Detected Hardware Confirmator window: 0x...
+Initializing Keyboard Action OSD on All Monitors (v0.1.2)
+APIs resolved: GetThreadDescription=0x..., GetWindowBand=0x..., CreateWindowInBand=0x...
+Found existing Hardware Confirmator window on init: 0x... (or Detected Hardware Confirmator window: 0x...)
 Primary OSD shown: rect=(...,...)-(...,...) size=...x...
-Created mirror HWND 0x... for monitor 0x... (band=...)
-Primary OSD hidden/cloaked (visible=0, cloaked=...)
+Created mirror HWND 0x... for monitor 0x... (band=18)
+Synced mirror 0x...: srcDpi=...x... dstDpi=...x... thumbSrc=...x... dstRect=(...,...)-(...,...) dstSize=...x...
+Primary OSD resized/moved: rect=(...,...)-(...,...) size=...x...
+Primary OSD hidden/cloaked (visible=0, cloaked=0)
 ```
 
 ## 2. Verification Checklist
 
-- [ ] **Volume keys (Up / Down / Mute):** Native OSD appears simultaneously on primary and all secondary monitors with synchronized fade-in/out and slider updates.
-- [ ] **Brightness keys (Up / Down):** Native brightness OSD appears simultaneously on all monitors.
+- [x] **Volume keys (Up / Down / Mute):** Native OSD appears simultaneously on primary and all secondary monitors with synchronized fade-in/out and slider updates.
+- [x] **Brightness keys (Up / Down) & Mic control:** Native brightness and mic OSDs appear in full on the very first keypress across all monitors.
+- [x] **Rounded corners & transparency:** Mirrored OSD pill renders cleanly over desktop wallpapers with no opaque corner box.
 - [ ] **Position setting sync:** Open `Settings → System → Notifications → Indicators from keyboard actions → Position of on-screen indicators` and switch between **Bottom center**, **Top left**, and **Top center**. Verify secondary monitors immediately match the new position without restarting `explorer.exe`.
 - [ ] **Mixed DPI:** Test with different scale factors (e.g., 150% primary + 100% secondary) and confirm proportional sizing and edge margins.
 - [ ] **Taskbar work area:** Test with Windows' *"Show my taskbar on all displays"* both ON and OFF.
 - [ ] **Z-order & click-through:** Verify mirror OSDs appear **above** secondary taskbars, Start Menu, and borderless fullscreen windows (e.g., fullscreen YouTube), do not steal keyboard focus, and pass mouse clicks through cleanly.
-- [ ] **Rounded corners & transparency:** Inspect the corners and drop shadow of the mirrored OSD pill against both light and dark wallpapers/apps.
 - [ ] **Display topology changes:** Disconnect/reconnect a monitor (or change display arrangement / primary monitor) and trigger volume again.
 - [ ] **Clean disable/unload:** Disable or recompile the mod in Windhawk and verify no lingering overlay windows remain and `explorer.exe` remains stable.
 
