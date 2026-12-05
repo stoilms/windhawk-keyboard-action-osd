@@ -25,7 +25,7 @@ Windows 11 currently only shows these indicators on the primary monitor and only
 ## Documentation
 
 - [Architecture & Windows 11 Internals](./docs/ARCHITECTURE.md) — How `Windows.Internal.HardwareConfirmator.dll`, `XamlExplorerHostIslandWindow`, Z-order bands, and DWM thumbnail mirroring work.
-- [Roadmap & Planned Features](./docs/ROADMAP.md) — Settings and enhancements planned for v0.2+ (active/cursor monitor mode, custom per-monitor positioning, fullscreen suppression, DirectComposition fallback, etc.).
+- [Roadmap & Planned Features](./docs/ROADMAP.md) — Prioritized milestones for v0.2+ (display modes, fullscreen suppression, per-monitor filtering, Windhawk marketplace polish, and future backlog).
 - [Testing & Debugging Guide](./docs/TESTING.md) — How to enable Windhawk debug logs, verify behavior on a multi-monitor Windows 11 machine, and diagnose edge cases.
 
 ## Compatibility
