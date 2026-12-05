@@ -2,7 +2,7 @@
 // @id              keyboard-action-osd-all-monitors
 // @name            Keyboard Action OSD on All Monitors
 // @description     Shows the Windows 11 volume, brightness, and hardware keyboard-action OSD on all connected monitors simultaneously
-// @version         0.3-rc1
+// @version         0.3-rc2
 // @author          stoilms
 // @github          https://github.com/stoilms/windhawk-keyboard-action-osd
 // @include         explorer.exe
@@ -19,16 +19,16 @@ Mirrors Windows 11's native **"Indicators from keyboard actions"** On-Screen
 Display (volume, brightness, keyboard brightness, mute, airplane mode, camera
 privacy, etc.) onto **all connected monitors simultaneously**.
 
-## Features (v0.3-rc1)
+## Features (v0.3-rc2)
 - **Display Mode settings (live reload):** Choose between:
   - **All monitors** *(default)*
   - **Primary + monitor with mouse cursor**
   - **Primary + monitor with active window**
   - **Only monitor with mouse cursor**
   - **Only monitor with active window**
-- **Skip fullscreen monitors (optional):** Automatically suppress the OSD on
-  any monitor (primary or secondary) currently running a borderless fullscreen
-  video, game, or app.
+- **Hide on fullscreen monitors (optional):** Automatically hide the OSD on
+  any monitor (including the primary monitor, regardless of the Display mode
+  setting) currently running a borderless fullscreen video, game, or app.
 - **Native Windows 11 look & animations:** Uses live DWM thumbnails of the
   primary `Hardware Confirmator` XAML window, preserving Fluent visuals, Light
   and Dark themes, High Contrast mode, Lottie icons, and fade animations.
@@ -67,8 +67,8 @@ privacy, etc.) onto **all connected monitors simultaneously**.
   - onlyCursorMonitor: Only monitor with mouse cursor
   - onlyActiveWindowMonitor: Only monitor with active window
 - skipFullscreenMonitors: false
-  $name: Skip fullscreen monitors
-  $description: Do not show the OSD on monitors currently running a fullscreen video, game, or app.
+  $name: Hide on fullscreen monitors
+  $description: Hide the OSD on monitors currently running a fullscreen video, game, or app. This also applies to the primary monitor regardless of the Display mode setting.
 */
 // ==/WindhawkModSettings==
 
@@ -1140,7 +1140,7 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.3-rc1)");
+    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.3-rc2)");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);
