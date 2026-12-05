@@ -13,7 +13,7 @@ Binary and WinRT registration inspection on Windows 11 (verified on Build `26300
      - `PositionIndex` (`REG_DWORD`): `1` = Bottom center (default), `2` = Top left, `3` = Top center.
 3. **Host Window (`twinui.pcshell.dll`):**
    - Instantiates `Windows.Internal.Shell.XamlExplorerHost.XamlExplorerHostWindow`.
-   - Creates a single top-level Win32 window of class `XamlExplorerHostIslandWindow` (title: `"Hardware Confirmator"`) in an elevated shell Z-order band (`CreateWindowInBand`), positioned on the primary monitor's work area.
+   - Creates a single top-level Win32 window of class `XamlExplorerHostIslandWindow` on the dedicated `HardwareConfirmator UI Thread` (uniquely identified via `GetThreadDescription`, since the Win32 window title is empty) in an elevated shell Z-order band (`CreateWindowInBand`), positioned on the primary monitor's work area.
 
 ## 2. Why Option A (In-Process DWM Live Thumbnail Mirroring)
 

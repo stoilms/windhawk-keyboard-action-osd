@@ -2,7 +2,7 @@
 // @id              keyboard-action-osd-all-monitors
 // @name            Keyboard Action OSD on All Monitors
 // @description     Shows the Windows 11 volume, brightness, and hardware keyboard-action OSD on all connected monitors simultaneously
-// @version         0.1.0
+// @version         0.1.1
 // @author          stoilms
 // @github          https://github.com/stoilms/windhawk-keyboard-action-osd
 // @include         explorer.exe
@@ -58,6 +58,7 @@ privacy, etc.) onto **all connected monitors simultaneously**.
 #include <atomic>
 #include <cmath>
 #include <cwchar>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -77,7 +78,8 @@ namespace {
 
 constexpr wchar_t kConfirmatorClassName[] = L"XamlExplorerHostIslandWindow";
 constexpr wchar_t kConfirmatorClassNameWasdk[] = L"XamlExplorerHostIslandWindow_WASDK";
-constexpr wchar_t kConfirmatorTitle[] = L"Hardware Confirmator";
+constexpr wchar_t kConfirmatorThreadDescSubstr[] = L"HardwareConfirmator";
+constexpr wchar_t kConfirmatorTitleFallback[] = L"Hardware Confirmator";
 
 constexpr wchar_t kCoordinatorClassName[] = L"WH_KeyboardActionOsdCoordinator";
 constexpr wchar_t kMirrorClassName[] = L"WH_KeyboardActionOsdMirror";
@@ -89,6 +91,7 @@ constexpr wchar_t kConfirmatorPosValueName[] = L"PositionIndex";
 constexpr UINT WM_APP_SYNC = WM_APP + 1;
 constexpr UINT WM_APP_SHUTDOWN = WM_APP + 2;
 
+using GetThreadDescription_t = HRESULT(WINAPI*)(HANDLE hThread, PWSTR* ppszThreadDescription);
 using GetWindowBand_t = BOOL(WINAPI*)(HWND hWnd, PDWORD pdwBand);
 using CreateWindowInBand_t = HWND(WINAPI*)(DWORD dwExStyle,
                                            LPCWSTR lpClassName,
@@ -114,6 +117,7 @@ ShowWindow_t ShowWindow_Original = nullptr;
 DwmSetWindowAttribute_t DwmSetWindowAttribute_Original = nullptr;
 DestroyWindow_t DestroyWindow_Original = nullptr;
 
+GetThreadDescription_t g_getThreadDescription = nullptr;
 GetWindowBand_t g_getWindowBand = nullptr;
 CreateWindowInBand_t g_createWindowInBand = nullptr;
 
@@ -138,13 +142,37 @@ struct MirrorEntry {
 std::unordered_map<HMONITOR, MirrorEntry> g_mirrors;
 bool g_lastSourceVisible = false;
 
+bool GetWindowThreadDesc(DWORD tid, std::wstring& outDesc) {
+    outDesc.clear();
+    if (!g_getThreadDescription || tid == 0) {
+        return false;
+    }
+
+    HANDLE hThread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid);
+    if (!hThread) {
+        return false;
+    }
+
+    PWSTR desc = nullptr;
+    HRESULT hr = g_getThreadDescription(hThread, &desc);
+    CloseHandle(hThread);
+
+    if (SUCCEEDED(hr) && desc) {
+        outDesc = desc;
+        LocalFree(desc);
+        return true;
+    }
+
+    return false;
+}
+
 bool IsHardwareConfirmatorWindow(HWND hwnd) {
     if (!hwnd || !IsWindow(hwnd)) {
         return false;
     }
 
     DWORD pid = 0;
-    GetWindowThreadProcessId(hwnd, &pid);
+    DWORD tid = GetWindowThreadProcessId(hwnd, &pid);
     if (pid != g_currentPid) {
         return false;
     }
@@ -159,12 +187,21 @@ bool IsHardwareConfirmatorWindow(HWND hwnd) {
         return false;
     }
 
-    wchar_t title[64] = {};
-    if (GetWindowTextW(hwnd, title, ARRAYSIZE(title)) == 0) {
-        return false;
+    std::wstring threadDesc;
+    if (GetWindowThreadDesc(tid, threadDesc) &&
+        threadDesc.find(kConfirmatorThreadDescSubstr) != std::wstring::npos) {
+        return true;
     }
 
-    return wcscmp(title, kConfirmatorTitle) == 0;
+    wchar_t title[64] = {};
+    GetWindowTextW(hwnd, title, ARRAYSIZE(title));
+    if (wcscmp(title, kConfirmatorTitleFallback) == 0) {
+        return true;
+    }
+
+    Wh_Log(L"Ignoring non-confirmator %ls hwnd=%p tid=%lu threadDesc='%ls' title='%ls'",
+           className, hwnd, tid, threadDesc.c_str(), title);
+    return false;
 }
 
 void RequestSync() {
@@ -721,10 +758,16 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.1.0)");
+    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.1.1)");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);
+
+    HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
+    if (kernel32) {
+        g_getThreadDescription = reinterpret_cast<GetThreadDescription_t>(
+            GetProcAddress(kernel32, "GetThreadDescription"));
+    }
 
     HMODULE user32 = GetModuleHandleW(L"user32.dll");
     if (user32) {
@@ -734,7 +777,8 @@ BOOL Wh_ModInit() {
             GetProcAddress(user32, "CreateWindowInBand"));
     }
 
-    Wh_Log(L"Band APIs resolved: GetWindowBand=%p, CreateWindowInBand=%p",
+    Wh_Log(L"APIs resolved: GetThreadDescription=%p, GetWindowBand=%p, CreateWindowInBand=%p",
+           reinterpret_cast<void*>(g_getThreadDescription),
            reinterpret_cast<void*>(g_getWindowBand),
            reinterpret_cast<void*>(g_createWindowInBand));
 
