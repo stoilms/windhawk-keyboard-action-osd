@@ -1,6 +1,6 @@
 # Roadmap & Planned Features
 
-v1.0-rc5 prepares the mod (`Windows 11 Multi-Monitor OSD`, handle `win11-multi-monitor-osd`, repo `windhawk-multi-monitor-osd`) for the official Windhawk Mod Marketplace (`ramensoftware/windhawk-mods`), including marketplace-compliant metadata (`@github`, `@twitter`, `@homepage`, `@license Apache-2.0`), an Apache-2.0 `LICENSE` file, embedded screenshot, and polished documentation.
+v1.0-rc6 prepares the mod (`Windows 11 Multi-Monitor OSD`, handle `win11-multi-monitor-osd`, repo `windhawk-multi-monitor-osd`) for the official Windhawk Mod Marketplace (`ramensoftware/windhawk-mods`), including marketplace-compliant metadata (`@github`, `@twitter`, `@homepage`, `@license Apache-2.0`), an Apache-2.0 `LICENSE` file, embedded screenshot, and polished documentation.
 
 ## Versioning Policy
 
@@ -28,7 +28,7 @@ v1.0-rc5 prepares the mod (`Windows 11 Multi-Monitor OSD`, handle `win11-multi-m
 - Throttle per-monitor `EnumWindows` fullscreen scans (~400 ms cache while the OSD remains visible; immediate fresh scan on initial show, display change, and settings change).
 - Trim noisy per-sync `Wh_Log` messages while preserving lifecycle, monitor layout, and error logs.
 
-### 5. v1.0 — Official Windhawk Mod Marketplace Polish *(In progress: v1.0-rc5)*
+### 5. v1.0 — Official Windhawk Mod Marketplace Polish *(In progress: v1.0-rc6)*
 - Renamed mod to **Windows 11 Multi-Monitor OSD** (`win11-multi-monitor-osd`), renamed repository to `windhawk-multi-monitor-osd`, updated `@github` to profile URL (`https://github.com/stoilms`), added `@twitter` (`https://x.com/stoilms`), `@homepage` (`https://stoilms.com/`), `@license Apache-2.0`, root Apache-2.0 [LICENSE](../LICENSE), and polished mod/repository readmes.
 - Remaining before finalizing `1.0`: complete remaining pre-1.0 verification checks in [TESTING.md](./TESTING.md) and submit PR to `ramensoftware/windhawk-mods`.
 
