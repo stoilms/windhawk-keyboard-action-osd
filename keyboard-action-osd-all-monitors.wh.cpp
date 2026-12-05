@@ -2,7 +2,7 @@
 // @id              keyboard-action-osd-all-monitors
 // @name            Keyboard Action OSD on All Monitors
 // @description     Shows the Windows 11 volume, brightness, and hardware keyboard-action OSD on all connected monitors simultaneously
-// @version         0.1.2
+// @version         0.2.0
 // @author          stoilms
 // @github          https://github.com/stoilms/windhawk-keyboard-action-osd
 // @include         explorer.exe
@@ -19,7 +19,10 @@ Mirrors Windows 11's native **"Indicators from keyboard actions"** On-Screen
 Display (volume, brightness, keyboard brightness, mute, airplane mode, camera
 privacy, etc.) onto **all connected monitors simultaneously**.
 
-## Features (v0.1.0)
+## Features (v0.2.0)
+- **Display Mode settings (live reload):** Choose between showing the OSD on
+  **All monitors** (default), **Primary + monitor with mouse cursor**, or
+  **Primary + monitor with active window**.
 - **Native Windows 11 look & animations:** Uses live DWM thumbnails of the
   primary `Hardware Confirmator` XAML window, preserving Fluent visuals, Light
   and Dark themes, High Contrast mode, Lottie icons, and fade animations.
@@ -39,6 +42,18 @@ privacy, etc.) onto **all connected monitors simultaneously**.
 - Windows 11 (22H2, 23H2, 24H2, 25H2, 26H2+).
 */
 // ==/WindhawkModReadme==
+
+// ==WindhawkModSettings==
+/*
+- displayMode: allMonitors
+  $name: Display mode
+  $description: Choose which monitors display the mirrored keyboard-action OSD.
+  $options:
+  - allMonitors: All monitors
+  - cursorMonitor: Primary + monitor with mouse cursor
+  - activeWindowMonitor: Primary + monitor with active window
+*/
+// ==/WindhawkModSettings==
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -123,11 +138,18 @@ GetThreadDescription_t g_getThreadDescription = nullptr;
 GetWindowBand_t g_getWindowBand = nullptr;
 CreateWindowInBand_t g_createWindowInBand = nullptr;
 
+enum class DisplayMode {
+    AllMonitors,
+    CursorMonitor,
+    ActiveWindowMonitor,
+};
+
 DWORD g_currentPid = 0;
 std::atomic<bool> g_uninitializing{false};
 std::atomic<HWND> g_confirmatorHwnd{nullptr};
 std::atomic<HWND> g_coordinatorHwnd{nullptr};
 std::atomic<bool> g_syncPending{false};
+std::atomic<DisplayMode> g_displayMode{DisplayMode::AllMonitors};
 
 HANDLE g_workerThread = nullptr;
 HANDLE g_workerReadyEvent = nullptr;
@@ -373,16 +395,57 @@ void DestroyAllMirrors() {
     g_mirrors.clear();
 }
 
+void LoadSettings() {
+    PCWSTR modeStr = Wh_GetStringSetting(L"displayMode");
+    DisplayMode mode = DisplayMode::AllMonitors;
+    if (modeStr) {
+        if (wcscmp(modeStr, L"cursorMonitor") == 0) {
+            mode = DisplayMode::CursorMonitor;
+        } else if (wcscmp(modeStr, L"activeWindowMonitor") == 0) {
+            mode = DisplayMode::ActiveWindowMonitor;
+        }
+        Wh_FreeStringSetting(modeStr);
+    }
+    g_displayMode.store(mode, std::memory_order_release);
+    Wh_Log(L"Settings loaded: displayMode=%d", static_cast<int>(mode));
+}
+
+HMONITOR ResolveTargetSecondaryMonitor(DisplayMode mode, HMONITOR srcMon) {
+    if (mode == DisplayMode::CursorMonitor) {
+        POINT pt{};
+        if (GetCursorPos(&pt)) {
+            HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+            return (mon && mon != srcMon) ? mon : nullptr;
+        }
+        return nullptr;
+    }
+
+    if (mode == DisplayMode::ActiveWindowMonitor) {
+        HWND fg = GetForegroundWindow();
+        if (fg && IsWindow(fg)) {
+            HMONITOR mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+            return (mon && mon != srcMon) ? mon : nullptr;
+        }
+        return nullptr;
+    }
+
+    return nullptr;
+}
+
+void HideMirrorEntry(MirrorEntry& entry) {
+    if (entry.hwnd && IsWindow(entry.hwnd) && entry.visible) {
+        if (ShowWindow_Original) {
+            ShowWindow_Original(entry.hwnd, SW_HIDE);
+        } else {
+            ShowWindow(entry.hwnd, SW_HIDE);
+        }
+        entry.visible = false;
+    }
+}
+
 void HideAllMirrors() {
     for (auto& [mon, entry] : g_mirrors) {
-        if (entry.hwnd && IsWindow(entry.hwnd) && entry.visible) {
-            if (ShowWindow_Original) {
-                ShowWindow_Original(entry.hwnd, SW_HIDE);
-            } else {
-                ShowWindow(entry.hwnd, SW_HIDE);
-            }
-            entry.visible = false;
-        }
+        HideMirrorEntry(entry);
     }
 }
 
@@ -530,6 +593,8 @@ void SyncMirrorsOnWorkerThread() {
     }
 
     const DWORD positionIndex = ReadConfirmatorPositionIndex();
+    const DisplayMode displayMode = g_displayMode.load(std::memory_order_acquire);
+    const HMONITOR targetSecondaryMon = ResolveTargetSecondaryMonitor(displayMode, srcMon);
 
     // Remove stale mirrors (disconnected monitors or monitor that became primary).
     for (auto it = g_mirrors.begin(); it != g_mirrors.end();) {
@@ -548,9 +613,20 @@ void SyncMirrorsOnWorkerThread() {
         }
     }
 
-    // Update or create mirrors on every secondary monitor.
+    // Update or create mirrors on matching secondary monitors.
     for (const auto& mon : monitors) {
         if (mon.hMon == srcMon) {
+            continue;
+        }
+
+        const bool shouldShowOnMonitor =
+            (displayMode == DisplayMode::AllMonitors) || (mon.hMon == targetSecondaryMon);
+
+        if (!shouldShowOnMonitor) {
+            auto it = g_mirrors.find(mon.hMon);
+            if (it != g_mirrors.end()) {
+                HideMirrorEntry(it->second);
+            }
             continue;
         }
 
@@ -823,10 +899,11 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.1.2)");
+    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.2.0)");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);
+    LoadSettings();
 
     HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
     if (kernel32) {
@@ -934,6 +1011,12 @@ BOOL Wh_ModInit() {
     }
 
     return TRUE;
+}
+
+void Wh_ModSettingsChanged() {
+    Wh_Log(L"Settings changed");
+    LoadSettings();
+    RequestSync();
 }
 
 void Wh_ModUninit() {
