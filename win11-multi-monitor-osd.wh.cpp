@@ -2,7 +2,7 @@
 // @id              win11-multi-monitor-osd
 // @name            Windows 11 Multi-Monitor OSD
 // @description     Show Windows 11's native volume, brightness, and keyboard-action OSD across multiple monitors with display mode, fullscreen hiding, and per-monitor filtering
-// @version         1.0-rc2
+// @version         1.0-rc3
 // @author          stoilms
 // @github          https://github.com/stoilms
 // @twitter         https://x.com/stoilms
@@ -22,7 +22,24 @@ Mirrors Windows 11's native **"Indicators from keyboard actions"** On-Screen
 Display (volume, brightness, keyboard brightness, mute, airplane mode, camera
 privacy, etc.) onto secondary monitors using GPU-composited DWM live thumbnails.
 
+![Windows 11 Multi-Monitor OSD](https://raw.githubusercontent.com/stoilms/windhawk-multi-monitor-osd/main/docs/screenshot.jpg)
+
 ## Features
+- **100% native Windows 11 look & animations:** Preserves Fluent visuals, Light
+  and Dark themes, High Contrast mode, Lottie animated icons, and fade
+  animations across all native indicator types.
+- **Follows Windows Settings:** Automatically respects **Settings → System →
+  Notifications → Indicators from keyboard actions → Position of on-screen
+  indicators** (*Bottom center*, *Top left*, *Top center*).
+- **Per-monitor DPI & taskbar aware:** Scales size and edge margins for each
+  monitor and anchors within each monitor's work area.
+- **Shell Z-order band matched:** Runs inside `explorer.exe` and matches the
+  native OSD's window band (`CreateWindowInBand`), appearing above secondary
+  taskbars, Start Menu, and borderless fullscreen apps without stealing focus
+  or clicks.
+- **No private PDB symbols required:** Resilient across Windows 11 updates.
+
+## Settings
 - **Display mode (live reload):**
   - **All monitors** *(default)*
   - **Primary + monitor with mouse cursor**
@@ -37,19 +54,6 @@ privacy, etc.) onto secondary monitors using GPU-composited DWM live thumbnails.
   specific monitors using comma-separated monitor numbers ordered left-to-right,
   then top-to-bottom (e.g., `1, 2` or `2,3`). Also applies to the primary
   monitor regardless of the **Display mode** setting.
-- **100% native Windows 11 look & animations:** Preserves Fluent visuals, Light
-  and Dark themes, High Contrast mode, Lottie animated icons, and fade
-  animations across all native indicator types.
-- **Follows Windows Settings:** Automatically respects **Settings → System →
-  Notifications → Indicators from keyboard actions → Position of on-screen
-  indicators** (*Bottom center*, *Top left*, *Top center*).
-- **Per-monitor DPI & taskbar aware:** Scales size and edge margins for each
-  monitor and anchors within each monitor's work area.
-- **Shell Z-order band matched:** Runs inside `explorer.exe` and matches the
-  native OSD's window band (`CreateWindowInBand`), appearing above secondary
-  taskbars, Start Menu, and borderless fullscreen apps without stealing focus
-  or clicks.
-- **No private PDB symbols required:** Resilient across Windows 11 updates.
 
 ## Known Limitations
 - **Mirrored OSDs are non-interactive:** Only the native OSD on the primary
@@ -67,8 +71,6 @@ privacy, etc.) onto secondary monitors using GPU-composited DWM live thumbnails.
 
 ## Links
 - Source & docs: https://github.com/stoilms/windhawk-multi-monitor-osd
-- X: https://x.com/stoilms
-- Website: https://stoilms.com/
 */
 // ==/WindhawkModReadme==
 
@@ -1338,7 +1340,7 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Windows 11 Multi-Monitor OSD (v1.0-rc2)");
+    Wh_Log(L"Initializing Windows 11 Multi-Monitor OSD (v1.0-rc3)");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);
