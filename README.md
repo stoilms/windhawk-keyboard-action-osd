@@ -41,7 +41,7 @@ All settings support live reload without restarting `explorer.exe`.
 4. Click **Compile mod** and then **Exit editing mode**.
 5. Press your Volume or Brightness keys to see the OSD appear across all monitors.
 
-See [Changelog](./CHANGELOG.md) for ull version history.
+See [Changelog](./CHANGELOG.md) for full version history.
 
 ## Compatibility
 
