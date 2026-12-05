@@ -12,11 +12,13 @@ All notable changes to **Windows 11 Multi-Monitor OSD** (`win11-multi-monitor-os
 - Added `SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)` on `WorkerThreadProc`.
 - Registered window classes with the mod's own `HINSTANCE` (`GetModInstance()`), checked `RegisterClassExW` return values, and conditionally unregistered classes on exit.
 - Called plain Win32/DWM APIs on mirror and post-unhook teardown paths, cached the `ConfirmatorPosition` `PositionIndex` registry value once per OSD show, and removed redundant fallback macros.
+
 Updated [ramensoftware/windhawk-mods#8376](https://github.com/ramensoftware/windhawk-mods/pull/8376)
 
 ### `v1.0-rc5` — 2026-12-05 ([PR #10](https://github.com/stoilms/windhawk-multi-monitor-osd/pull/10))
 - Removed the hardcoded version suffix from the `Wh_ModInit` initialization log.
 - Removed the redundant `// @architecture arm64` directive (in Windhawk, `@architecture x86-64` already covers both AMD64 and ARM64).
+
 Submitted to Windhawk mods gallery in [ramensoftware/windhawk-mods#8376](https://github.com/ramensoftware/windhawk-mods/pull/8376)
 
 ### `v1.0-rc4` — 2026-12-05 ([PR #9](https://github.com/stoilms/windhawk-multi-monitor-osd/pull/9))
