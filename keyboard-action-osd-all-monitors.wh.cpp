@@ -2,7 +2,7 @@
 // @id              keyboard-action-osd-all-monitors
 // @name            Keyboard Action OSD on All Monitors
 // @description     Shows the Windows 11 volume, brightness, and hardware keyboard-action OSD on all connected monitors simultaneously
-// @version         0.3
+// @version         0.4-rc1
 // @author          stoilms
 // @github          https://github.com/stoilms/windhawk-keyboard-action-osd
 // @include         explorer.exe
@@ -19,7 +19,7 @@ Mirrors Windows 11's native **"Indicators from keyboard actions"** On-Screen
 Display (volume, brightness, keyboard brightness, mute, airplane mode, camera
 privacy, etc.) onto **all connected monitors simultaneously**.
 
-## Features (v0.3)
+## Features (v0.4-rc1)
 - **Display Mode settings (live reload):** Choose between:
   - **All monitors** *(default)*
   - **Primary + monitor with mouse cursor**
@@ -29,6 +29,9 @@ privacy, etc.) onto **all connected monitors simultaneously**.
 - **Hide on fullscreen monitors (optional):** Automatically hide the OSD on
   any monitor (including the primary monitor, regardless of the Display mode
   setting) currently running a borderless fullscreen video, game, or app.
+- **Per-monitor include/exclude filter (optional):** Exclude or include
+  specific monitors by comma-separated monitor numbers ordered left-to-right,
+  then top-to-bottom (applies to all monitors including primary).
 - **Native Windows 11 look & animations:** Uses live DWM thumbnails of the
   primary `Hardware Confirmator` XAML window, preserving Fluent visuals, Light
   and Dark themes, High Contrast mode, Lottie icons, and fade animations.
@@ -69,6 +72,15 @@ privacy, etc.) onto **all connected monitors simultaneously**.
 - skipFullscreenMonitors: false
   $name: Hide on fullscreen monitors
   $description: Hide the OSD on monitors currently running a fullscreen video, game, or app. This also applies to the primary monitor regardless of the Display mode setting.
+- monitorFilterMode: exclude
+  $name: Monitor filter mode
+  $description: Choose whether the monitor numbers below are excluded or exclusively included. Applies to all monitors (including the primary monitor) regardless of the Display mode setting.
+  $options:
+  - exclude: Exclude listed monitors
+  - include: Only include listed monitors
+- filteredMonitors: ""
+  $name: Filtered monitor numbers
+  $description: Comma-separated monitor numbers ordered left-to-right, then top-to-bottom (e.g. "1, 2" or "2,3"). Leave empty to disable filtering.
 */
 // ==/WindhawkModSettings==
 
@@ -90,6 +102,7 @@ privacy, etc.) onto **all connected monitors simultaneously**.
 #include <atomic>
 #include <cmath>
 #include <cwchar>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -168,6 +181,11 @@ enum class DisplayMode {
     OnlyActiveWindowMonitor,
 };
 
+enum class MonitorFilterMode {
+    Exclude,
+    Include,
+};
+
 DWORD g_currentPid = 0;
 std::atomic<bool> g_uninitializing{false};
 std::atomic<HWND> g_confirmatorHwnd{nullptr};
@@ -175,6 +193,10 @@ std::atomic<HWND> g_coordinatorHwnd{nullptr};
 std::atomic<bool> g_syncPending{false};
 std::atomic<DisplayMode> g_displayMode{DisplayMode::AllMonitors};
 std::atomic<bool> g_skipFullscreenMonitors{false};
+
+std::mutex g_filterSettingsMutex;
+MonitorFilterMode g_monitorFilterMode = MonitorFilterMode::Exclude;
+std::unordered_set<int> g_filteredMonitors;
 
 HANDLE g_workerThread = nullptr;
 HANDLE g_workerReadyEvent = nullptr;
@@ -421,6 +443,43 @@ void DestroyAllMirrors() {
     g_mirrors.clear();
 }
 
+std::unordered_set<int> ParseMonitorNumberList(PCWSTR text) {
+    std::unordered_set<int> result;
+    if (!text || !*text) {
+        return result;
+    }
+
+    const wchar_t* cursor = text;
+    while (*cursor) {
+        while (*cursor == L' ' || *cursor == L'\t' || *cursor == L',') {
+            cursor++;
+        }
+        if (!*cursor) {
+            break;
+        }
+
+        const wchar_t* segStart = cursor;
+        while (*cursor && *cursor != L',') {
+            cursor++;
+        }
+        const wchar_t* segEnd = cursor;
+        while (segEnd > segStart && (*(segEnd - 1) == L' ' || *(segEnd - 1) == L'\t')) {
+            segEnd--;
+        }
+
+        if (segEnd > segStart) {
+            std::wstring token(segStart, segEnd);
+            wchar_t* parseEnd = nullptr;
+            long val = wcstol(token.c_str(), &parseEnd, 10);
+            if (parseEnd != token.c_str() && *parseEnd == L'\0' && val >= 1 && val <= 1000) {
+                result.insert(static_cast<int>(val));
+            }
+        }
+    }
+
+    return result;
+}
+
 void LoadSettings() {
     PCWSTR modeStr = Wh_GetStringSetting(L"displayMode");
     DisplayMode mode = DisplayMode::AllMonitors;
@@ -441,8 +500,34 @@ void LoadSettings() {
     const bool skipFullscreen = Wh_GetIntSetting(L"skipFullscreenMonitors") != 0;
     g_skipFullscreenMonitors.store(skipFullscreen, std::memory_order_release);
 
-    Wh_Log(L"Settings loaded: displayMode=%d, skipFullscreenMonitors=%d",
-           static_cast<int>(mode), skipFullscreen ? 1 : 0);
+    MonitorFilterMode filterMode = MonitorFilterMode::Exclude;
+    PCWSTR filterModeStr = Wh_GetStringSetting(L"monitorFilterMode");
+    if (filterModeStr) {
+        if (wcscmp(filterModeStr, L"include") == 0) {
+            filterMode = MonitorFilterMode::Include;
+        }
+        Wh_FreeStringSetting(filterModeStr);
+    }
+
+    PCWSTR filteredStr = Wh_GetStringSetting(L"filteredMonitors");
+    std::wstring rawFiltered = filteredStr ? filteredStr : L"";
+    std::unordered_set<int> parsedMonitors = ParseMonitorNumberList(rawFiltered.c_str());
+    if (filteredStr) {
+        Wh_FreeStringSetting(filteredStr);
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(g_filterSettingsMutex);
+        g_monitorFilterMode = filterMode;
+        g_filteredMonitors = parsedMonitors;
+    }
+
+    Wh_Log(L"Settings loaded: displayMode=%d, skipFullscreenMonitors=%d, monitorFilterMode=%ls, filteredMonitors='%ls' (count=%zu)",
+           static_cast<int>(mode),
+           skipFullscreen ? 1 : 0,
+           filterMode == MonitorFilterMode::Include ? L"include" : L"exclude",
+           rawFiltered.c_str(),
+           parsedMonitors.size());
 }
 
 void SetSourceCloaked(HWND src, bool cloak) {
@@ -564,6 +649,7 @@ HWND CreateMirrorWindow(DWORD targetBand) {
 struct MonitorRecord {
     HMONITOR hMon = nullptr;
     MONITORINFO info{};
+    int number = 0;
 };
 
 BOOL CALLBACK EnumMonitorsCallback(HMONITOR hMon, HDC, LPRECT, LPARAM lParam) {
@@ -575,6 +661,54 @@ BOOL CALLBACK EnumMonitorsCallback(HMONITOR hMon, HDC, LPRECT, LPARAM lParam) {
         list->push_back(rec);
     }
     return TRUE;
+}
+
+void EnumerateNumberedMonitors(std::vector<MonitorRecord>& outMonitors) {
+    outMonitors.clear();
+    EnumDisplayMonitors(nullptr, nullptr, EnumMonitorsCallback, reinterpret_cast<LPARAM>(&outMonitors));
+
+    std::sort(outMonitors.begin(), outMonitors.end(), [](const MonitorRecord& a, const MonitorRecord& b) {
+        const RECT& ra = a.info.rcMonitor;
+        const RECT& rb = b.info.rcMonitor;
+        if (ra.left != rb.left) {
+            return ra.left < rb.left;
+        }
+        if (ra.top != rb.top) {
+            return ra.top < rb.top;
+        }
+        if (ra.right != rb.right) {
+            return ra.right < rb.right;
+        }
+        return ra.bottom < rb.bottom;
+    });
+
+    for (size_t i = 0; i < outMonitors.size(); i++) {
+        outMonitors[i].number = static_cast<int>(i) + 1;
+    }
+}
+
+void LogMonitorLayout(const std::vector<MonitorRecord>& monitors) {
+    Wh_Log(L"Monitors (left-to-right, top-to-bottom): count=%zu", monitors.size());
+    for (const auto& mon : monitors) {
+        const RECT& r = mon.info.rcMonitor;
+        const bool isPrimary = (mon.info.dwFlags & MONITORINFOF_PRIMARY) != 0;
+        Wh_Log(L"  [%d] hMon=%p rect=(%ld,%ld)-(%ld,%ld) %ldx%ld%ls",
+               mon.number,
+               mon.hMon,
+               r.left, r.top, r.right, r.bottom,
+               r.right - r.left, r.bottom - r.top,
+               isPrimary ? L" (primary)" : L"");
+    }
+}
+
+bool IsMonitorFilteredOut(int monitorNumber,
+                          MonitorFilterMode mode,
+                          const std::unordered_set<int>& filteredList) {
+    if (filteredList.empty()) {
+        return false;
+    }
+    const bool inList = filteredList.find(monitorNumber) != filteredList.end();
+    return (mode == MonitorFilterMode::Exclude) ? inList : !inList;
 }
 
 bool IsIgnoredFullscreenClass(const wchar_t* className) {
@@ -784,7 +918,7 @@ void SyncMirrorsOnWorkerThread() {
     }
 
     std::vector<MonitorRecord> monitors;
-    EnumDisplayMonitors(nullptr, nullptr, EnumMonitorsCallback, reinterpret_cast<LPARAM>(&monitors));
+    EnumerateNumberedMonitors(monitors);
 
     HMONITOR srcMon = MonitorFromWindow(src, MONITOR_DEFAULTTONEAREST);
     MONITORINFO srcMonInfo{};
@@ -795,6 +929,22 @@ void SyncMirrorsOnWorkerThread() {
         return;
     }
 
+    MonitorFilterMode filterMode = MonitorFilterMode::Exclude;
+    std::unordered_set<int> filteredMonitors;
+    {
+        std::lock_guard<std::mutex> lock(g_filterSettingsMutex);
+        filterMode = g_monitorFilterMode;
+        filteredMonitors = g_filteredMonitors;
+    }
+
+    int srcMonNumber = 0;
+    for (const auto& mon : monitors) {
+        if (mon.hMon == srcMon) {
+            srcMonNumber = mon.number;
+            break;
+        }
+    }
+
     const bool skipFullscreen = g_skipFullscreenMonitors.load(std::memory_order_acquire);
     std::unordered_set<HMONITOR> fullscreenMonitors;
     if (skipFullscreen) {
@@ -803,9 +953,11 @@ void SyncMirrorsOnWorkerThread() {
 
     const bool primaryIsFullscreen =
         skipFullscreen && (fullscreenMonitors.find(srcMon) != fullscreenMonitors.end());
+    const bool primaryFilteredOut =
+        (srcMonNumber > 0) && IsMonitorFilteredOut(srcMonNumber, filterMode, filteredMonitors);
 
     if (monitors.size() <= 1) {
-        SetSourceCloaked(src, primaryIsFullscreen);
+        SetSourceCloaked(src, primaryIsFullscreen || primaryFilteredOut);
         DestroyAllMirrors();
         return;
     }
@@ -825,6 +977,7 @@ void SyncMirrorsOnWorkerThread() {
 
     const bool hidePrimary =
         primaryIsFullscreen ||
+        primaryFilteredOut ||
         ((displayMode == DisplayMode::OnlyCursorMonitor ||
           displayMode == DisplayMode::OnlyActiveWindowMonitor) &&
          (targetSecondaryMon != nullptr));
@@ -855,13 +1008,18 @@ void SyncMirrorsOnWorkerThread() {
 
         const bool monitorIsFullscreen =
             skipFullscreen && (fullscreenMonitors.find(mon.hMon) != fullscreenMonitors.end());
+        const bool monitorFilteredOut =
+            IsMonitorFilteredOut(mon.number, filterMode, filteredMonitors);
         const bool shouldShowOnMonitor =
             !monitorIsFullscreen &&
+            !monitorFilteredOut &&
             ((displayMode == DisplayMode::AllMonitors) || (mon.hMon == targetSecondaryMon));
 
         if (!shouldShowOnMonitor) {
             if (monitorIsFullscreen) {
-                Wh_Log(L"Skipping mirror on fullscreen monitor %p", mon.hMon);
+                Wh_Log(L"Skipping mirror on fullscreen monitor [%d] %p", mon.number, mon.hMon);
+            } else if (monitorFilteredOut) {
+                Wh_Log(L"Skipping mirror on filtered monitor [%d] %p", mon.number, mon.hMon);
             }
             auto it = g_mirrors.find(mon.hMon);
             if (it != g_mirrors.end()) {
@@ -965,10 +1123,14 @@ LRESULT CALLBACK CoordinatorWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         case WM_APP_SYNC:
             SyncMirrorsOnWorkerThread();
             return 0;
-        case WM_DISPLAYCHANGE:
+        case WM_DISPLAYCHANGE: {
             Wh_Log(L"WM_DISPLAYCHANGE received, re-syncing OSD mirrors");
+            std::vector<MonitorRecord> monitors;
+            EnumerateNumberedMonitors(monitors);
+            LogMonitorLayout(monitors);
             SyncMirrorsOnWorkerThread();
             return 0;
+        }
         case WM_APP_SHUTDOWN:
             DestroyAllMirrors();
             if (DestroyWindow_Original) {
@@ -1032,6 +1194,10 @@ DWORD WINAPI WorkerThreadProc(LPVOID) {
     g_coordinatorHwnd.store(coordHwnd, std::memory_order_release);
 
     if (coordHwnd) {
+        std::vector<MonitorRecord> monitors;
+        EnumerateNumberedMonitors(monitors);
+        LogMonitorLayout(monitors);
+
         g_locationWinEventHook = SetWinEventHook(
             EVENT_OBJECT_LOCATIONCHANGE,
             EVENT_OBJECT_LOCATIONCHANGE,
@@ -1140,7 +1306,7 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.3)");
+    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.4-rc1)");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);

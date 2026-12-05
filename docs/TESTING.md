@@ -9,19 +9,23 @@ Use this checklist and debugging workflow when testing new builds or changes on 
 3. Click **Show log output** (opens the live log viewer).
 4. Press **Volume Up / Volume Down** or **Brightness Up / Brightness Down**.
 
-### Expected Healthy Log Output (v0.3)
+### Expected Healthy Log Output (v0.4-rc1)
 
 ```text
-Initializing Keyboard Action OSD on All Monitors (v0.3)
-Settings loaded: displayMode=0, skipFullscreenMonitors=0
+Initializing Keyboard Action OSD on All Monitors (v0.4-rc1)
+Settings loaded: displayMode=0, skipFullscreenMonitors=0, monitorFilterMode=exclude, filteredMonitors='' (count=0)
 APIs resolved: GetThreadDescription=0x..., GetWindowBand=0x..., CreateWindowInBand=0x...
+Monitors (left-to-right, top-to-bottom): count=2
+  [1] hMon=0x... rect=(0,0)-(2560,1440) 2560x1440 (primary)
+  [2] hMon=0x... rect=(2560,0)-(4480,1080) 1920x1080
 Found existing Hardware Confirmator window on init: 0x... (or Detected Hardware Confirmator window: 0x...)
 Primary OSD shown: rect=(...,...)-(...,...) size=...x...
-Cloaked primary OSD window 0x... (in 'Only monitor with...' modes or when primary is fullscreen and 'Hide on fullscreen monitors' is enabled)
+Cloaked primary OSD window 0x... (in 'Only monitor with...' modes, when primary is fullscreen, or when primary is filtered out)
 Created mirror HWND 0x... for monitor 0x... (band=18)
 Synced mirror 0x...: srcDpi=...x... dstDpi=...x... thumbSrc=...x... dstRect=(...,...)-(...,...) dstSize=...x...
 Detected fullscreen window 0x... (class='...') on monitor 0x... (when 'Hide on fullscreen monitors' is enabled)
-Skipping mirror on fullscreen monitor 0x... (when 'Hide on fullscreen monitors' is enabled)
+Skipping mirror on fullscreen monitor [2] 0x... (when 'Hide on fullscreen monitors' is enabled)
+Skipping mirror on filtered monitor [2] 0x... (when monitor filter excludes/omits monitor 2)
 Primary OSD resized/moved: rect=(...,...)-(...,...) size=...x...
 Primary OSD hidden/cloaked (visible=0, cloaked=0)
 Uncloaked primary OSD window 0x... (when previously cloaked)
@@ -46,6 +50,13 @@ Uncloaked primary OSD window 0x... (when previously cloaked)
 - [x] **Normal maximized window (no false positive):** Maximize a normal app (e.g., browser or VS Code) on a secondary monitor (including when the secondary monitor has no taskbar / taskbar is auto-hidden) → OSD is **not** hidden and still renders normally.
 - [x] **Window covering fullscreen video:** Place a normal maximized window *over* a fullscreen video on a secondary monitor → OSD is shown again on that monitor.
 - [x] **Live toggle:** Toggling **Hide on fullscreen monitors** in Windhawk's **Settings** tab takes effect immediately without restarting `explorer.exe`.
+
+### v0.4-rc1 Verification Items
+- [ ] **Exclude secondary monitor:** Set **Monitor filter mode** to `Exclude listed monitors` and **Filtered monitor numbers** to a secondary monitor number (per the `Monitors (left-to-right, top-to-bottom)` log) → OSD shows on other monitors and is hidden on the excluded monitor.
+- [ ] **Exclude primary monitor:** Set **Filtered monitor numbers** to the primary monitor's number → primary OSD is cloaked regardless of **Display mode**, while secondary mirrors still display cleanly.
+- [ ] **Include mode:** Set **Monitor filter mode** to `Only include listed monitors` with `2` or `1, 3` → OSD appears only on the listed monitor(s).
+- [ ] **Whitespace & empty list tolerance:** Test formats like `1,2`, `1, 2`, and ` 2 , 3 , ` → parsed identically; verify an empty `Filtered monitor numbers` field disables filtering in both `Exclude` and `Include` modes.
+- [ ] **Live reload:** Changing **Monitor filter mode** or **Filtered monitor numbers** in Windhawk's **Settings** tab takes effect immediately without restarting `explorer.exe`.
 
 ### Remaining Pre-v1.0 Verification Items
 - [ ] **Position setting sync:** Open `Settings → System → Notifications → Indicators from keyboard actions → Position of on-screen indicators` and switch between **Bottom center**, **Top left**, and **Top center**. Verify secondary monitors immediately match the new position without restarting `explorer.exe`.
