@@ -1,6 +1,6 @@
 # Roadmap & Planned Features
 
-v0.3-rc2 builds on v0.2's multi-monitor mirroring and `displayMode` settings by adding `skipFullscreenMonitors` ("Hide on fullscreen monitors") to suppress the OSD on any monitor currently running a fullscreen video, game, or app, including the primary monitor regardless of the Display mode setting.
+v0.3 builds on v0.2's multi-monitor mirroring and `displayMode` settings by adding `skipFullscreenMonitors` ("Hide on fullscreen monitors") to suppress the OSD on any monitor currently running a fullscreen video, game, or app, including the primary monitor regardless of the Display mode setting.
 
 ## Versioning Policy
 
@@ -17,7 +17,7 @@ v0.3-rc2 builds on v0.2's multi-monitor mirroring and `displayMode` settings by 
   - **`onlyCursorMonitor`** — Show only on the monitor currently containing the mouse cursor (cloaks primary OSD via `DWMWA_CLOAK` when cursor is on a secondary monitor).
   - **`onlyActiveWindowMonitor`** — Show only on the monitor containing the currently focused foreground window (cloaks primary OSD via `DWMWA_CLOAK` when active window is on a secondary monitor).
 
-### 2. v0.3 — Hide on Fullscreen Monitors (`skipFullscreenMonitors`) *(In progress: v0.3-rc2)*
+### 2. v0.3 — Hide on Fullscreen Monitors (`skipFullscreenMonitors`) *(Verified)*
 - Automatically hide the OSD on **any** monitor (including the primary monitor, regardless of the Display mode setting) currently running a borderless fullscreen video or game (e.g., fullscreen YouTube/Plex/Netflix or a game on monitor 2 while adjusting volume from monitor 1), using Z-order window scanning so unfocused fullscreen monitors are also detected.
 
 ### 3. v0.4 — Per-Monitor Include / Exclude Filter *(Next)*
