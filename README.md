@@ -1,15 +1,15 @@
 # Windhawk: Windows 11 Multi-Monitor OSD
 
+<img src="./docs/screenshot.jpg" alt="Windows 11 Multi-Monitor OSD" width="340" align="left" />
+
 A [Windhawk](https://windhawk.net/) mod for Windows 11 that displays the native **"Indicators from keyboard actions"** On-Screen Display (volume, brightness, keyboard brightness, mute, airplane mode, camera privacy, etc.) on **all connected monitors simultaneously**.
 
 Windows 11 currently only shows these indicators on the primary monitor and only allows choosing their position (`Bottom center`, `Top left`, `Top center`) on that single screen.
 
-![Windows 11 Multi-Monitor OSD](./docs/screenshot.jpg)
+<br clear="left"/>
 
-## Features (v1.0-rc3)
+## Features (v1.0-rc4)
 
-- **Display Mode settings (live reload):** Choose between **All monitors** *(default)*, **Primary + monitor with mouse cursor**, **Primary + monitor with active window**, **Only monitor with mouse cursor**, or **Only monitor with active window** directly in Windhawk's mod settings.
-- **Hide on fullscreen monitors (optional):** Automatically hide the OSD on any monitor (including the primary monitor, regardless of the Display mode setting) currently running a borderless fullscreen video, game, or app.
 - **Per-monitor include/exclude filter (optional):** Exclude or include specific monitors by comma-separated monitor numbers ordered left-to-right, then top-to-bottom (e.g. `1, 2` or `2,3`), applying to all monitors including the primary monitor.
 - **Show on all monitors:** Mirrors the native Windows 11 OSD live onto every secondary display (or the selected target display).
 - **100% native UI & animations:** Preserves Windows 11's Fluent design, Light/Dark themes, High Contrast mode, Lottie animated icons, and fade animations via GPU-composited DWM live thumbnails.
@@ -54,13 +54,3 @@ All settings support live reload without restarting `explorer.exe`.
 - **Architectures:** `x86-64`, `arm64`
 - **Target Process:** `explorer.exe`
 - **Tested environment:** This mod has only been reliably tested by the author using Windhawk 1.7.3 on Windows 11 26H2.
-
-## Author & Links
-
-- **GitHub:** https://github.com/stoilms
-- **X:** https://x.com/stoilms
-- **Website:** https://stoilms.com/
-
-## License
-
-[Apache-2.0](./LICENSE)
