@@ -1,6 +1,6 @@
 # Roadmap & Planned Features
 
-v0.3 builds on v0.2's multi-monitor mirroring and `displayMode` settings by adding `skipFullscreenMonitors` ("Hide on fullscreen monitors") to suppress the OSD on any monitor currently running a fullscreen video, game, or app, including the primary monitor regardless of the Display mode setting.
+v0.4 builds on v0.3 by adding per-monitor include/exclude filtering via comma-separated spatial monitor numbers (`1, 2, 3` ordered left-to-right, then top-to-bottom) applied across all monitors including primary.
 
 ## Versioning Policy
 
@@ -20,10 +20,11 @@ v0.3 builds on v0.2's multi-monitor mirroring and `displayMode` settings by addi
 ### 2. v0.3 — Hide on Fullscreen Monitors (`skipFullscreenMonitors`) *(Verified)*
 - Automatically hide the OSD on **any** monitor (including the primary monitor, regardless of the Display mode setting) currently running a borderless fullscreen video or game (e.g., fullscreen YouTube/Plex/Netflix or a game on monitor 2 while adjusting volume from monitor 1), using Z-order window scanning so unfocused fullscreen monitors are also detected.
 
-### 3. v0.4 — Per-Monitor Include / Exclude Filter *(Next)*
-- Allow users to exclude or include specific displays (e.g., a small hardware-monitoring screen, drawing tablet, or capture card output) by display number or device name.
+### 3. v0.4 — Per-Monitor Include / Exclude Filter *(Verified)*
+- Allow users to exclude or include specific monitors using comma-separated spatial monitor numbers (`1, 2, 3` ordered left-to-right, then top-to-bottom; whitespace around commas ignored).
+- Supports **`exclude`** *(default)* and **`include`** filter modes (empty list disables filtering), enforced across all monitors including the primary monitor regardless of Display mode.
 
-### 4. v1.0 — Official Windhawk Mod Marketplace Polish
+### 4. v1.0 — Official Windhawk Mod Marketplace Polish *(Next)*
 - Quiet verbose per-sync `Wh_Log` output behind a debug toggle (or trim to key lifecycle events).
 - Complete all remaining verification checklist items in [TESTING.md](./TESTING.md) (PositionIndex 1/2/3 live switching, mixed DPI, monitor hotplug/sleep-wake, clean mod disable/re-enable).
 - Add screenshots and polished metadata/readme for submission to `ramensoftware/windhawk-mods`.
