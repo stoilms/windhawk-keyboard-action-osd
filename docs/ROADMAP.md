@@ -4,7 +4,7 @@ v0.2.0 delivers the native Windows 11 keyboard-action OSD across multiple monito
 
 ## Implementation Order
 
-### 1. v0.2.0 — Display Mode (`displayMode`) *(Implemented — pending verification)*
+### 1. v0.2.0 — Display Mode (`displayMode`) *(Verified)*
 - Windhawk Settings UI (`WindhawkModSettings`) with live reload (`Wh_ModSettingsChanged`):
   - **`allMonitors`** *(default)* — Show the OSD on all connected monitors simultaneously.
   - **`primaryAndCursorMonitor`** — Show on primary + mirror onto the monitor currently containing the mouse cursor.
