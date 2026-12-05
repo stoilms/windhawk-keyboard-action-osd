@@ -23,6 +23,8 @@ privacy, etc.) onto **all connected monitors simultaneously**.
 - **Display Mode settings (live reload):** Choose between showing the OSD on
   **All monitors** (default), **Primary + monitor with mouse cursor**, or
   **Primary + monitor with active window**.
+- **Hide on primary monitor (optional):** Cloak the native OSD on the primary
+  monitor so it only appears on mirrored secondary monitor(s).
 - **Native Windows 11 look & animations:** Uses live DWM thumbnails of the
   primary `Hardware Confirmator` XAML window, preserving Fluent visuals, Light
   and Dark themes, High Contrast mode, Lottie icons, and fade animations.
@@ -52,6 +54,9 @@ privacy, etc.) onto **all connected monitors simultaneously**.
   - allMonitors: All monitors
   - cursorMonitor: Primary + monitor with mouse cursor
   - activeWindowMonitor: Primary + monitor with active window
+- hideOnPrimaryMonitor: false
+  $name: Hide OSD on primary monitor
+  $description: Cloaks the native OSD on the primary monitor so it only appears on mirrored secondary monitor(s).
 */
 // ==/WindhawkModSettings==
 
@@ -150,6 +155,7 @@ std::atomic<HWND> g_confirmatorHwnd{nullptr};
 std::atomic<HWND> g_coordinatorHwnd{nullptr};
 std::atomic<bool> g_syncPending{false};
 std::atomic<DisplayMode> g_displayMode{DisplayMode::AllMonitors};
+std::atomic<bool> g_hideOnPrimary{false};
 
 HANDLE g_workerThread = nullptr;
 HANDLE g_workerReadyEvent = nullptr;
@@ -165,6 +171,7 @@ struct MirrorEntry {
 // Owned exclusively by the worker UI thread.
 std::unordered_map<HMONITOR, MirrorEntry> g_mirrors;
 bool g_lastSourceVisible = false;
+bool g_weCloakedSource = false;
 RECT g_lastSourceRect{};
 HWINEVENTHOOK g_locationWinEventHook = nullptr;
 
@@ -407,7 +414,36 @@ void LoadSettings() {
         Wh_FreeStringSetting(modeStr);
     }
     g_displayMode.store(mode, std::memory_order_release);
-    Wh_Log(L"Settings loaded: displayMode=%d", static_cast<int>(mode));
+
+    const bool hideOnPrimary = Wh_GetIntSetting(L"hideOnPrimaryMonitor") != 0;
+    g_hideOnPrimary.store(hideOnPrimary, std::memory_order_release);
+
+    Wh_Log(L"Settings loaded: displayMode=%d, hideOnPrimaryMonitor=%d",
+           static_cast<int>(mode), hideOnPrimary ? 1 : 0);
+}
+
+void SetSourceCloaked(HWND src, bool cloak) {
+    if (cloak == g_weCloakedSource) {
+        return;
+    }
+
+    if (!src || !IsWindow(src)) {
+        g_weCloakedSource = false;
+        return;
+    }
+
+    BOOL value = cloak ? TRUE : FALSE;
+    HRESULT hr = DwmSetWindowAttribute_Original
+                     ? DwmSetWindowAttribute_Original(src, DWMWA_CLOAK, &value, sizeof(value))
+                     : DwmSetWindowAttribute(src, DWMWA_CLOAK, &value, sizeof(value));
+
+    if (SUCCEEDED(hr)) {
+        g_weCloakedSource = cloak;
+        Wh_Log(L"%ls primary OSD window %p", cloak ? L"Cloaked" : L"Uncloaked", src);
+    } else {
+        Wh_Log(L"Failed to %ls primary OSD window %p (hr=0x%08lx)",
+               cloak ? L"cloak" : L"uncloak", src, hr);
+    }
 }
 
 HMONITOR ResolveTargetSecondaryMonitor(DisplayMode mode, HMONITOR srcMon) {
@@ -522,6 +558,7 @@ void SyncMirrorsOnWorkerThread() {
 
     HWND src = g_confirmatorHwnd.load(std::memory_order_acquire);
     if (!src || !IsWindow(src)) {
+        g_weCloakedSource = false;
         if (src) {
             g_confirmatorHwnd.compare_exchange_strong(src, nullptr, std::memory_order_acq_rel);
         }
@@ -532,13 +569,15 @@ void SyncMirrorsOnWorkerThread() {
     const BOOL srcVisible = IsWindowVisible(src);
     DWORD cloaked = 0;
     DwmGetWindowAttribute(src, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+    const bool cloakedBySystem = (cloaked != 0) && !g_weCloakedSource;
 
     RECT srcRect{};
-    if (!srcVisible || cloaked != 0 || !GetWindowRect(src, &srcRect)) {
+    if (!srcVisible || cloakedBySystem || !GetWindowRect(src, &srcRect)) {
         if (g_lastSourceVisible) {
             Wh_Log(L"Primary OSD hidden/cloaked (visible=%d, cloaked=%lu)", srcVisible, cloaked);
             g_lastSourceVisible = false;
         }
+        SetSourceCloaked(src, false);
         HideAllMirrors();
         return;
     }
@@ -549,9 +588,13 @@ void SyncMirrorsOnWorkerThread() {
         if (g_lastSourceVisible) {
             g_lastSourceVisible = false;
         }
+        SetSourceCloaked(src, false);
         HideAllMirrors();
         return;
     }
+
+    const bool hideOnPrimary = g_hideOnPrimary.load(std::memory_order_acquire);
+    SetSourceCloaked(src, hideOnPrimary);
 
     if (!g_lastSourceVisible) {
         Wh_Log(L"Primary OSD shown: rect=(%ld,%ld)-(%ld,%ld) size=%dx%d",
@@ -819,6 +862,7 @@ DWORD WINAPI WorkerThreadProc(LPVOID) {
         g_locationWinEventHook = nullptr;
     }
 
+    SetSourceCloaked(g_confirmatorHwnd.load(std::memory_order_acquire), false);
     DestroyAllMirrors();
     g_coordinatorHwnd.store(nullptr, std::memory_order_release);
 
