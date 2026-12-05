@@ -1,13 +1,15 @@
-# Windhawk: Keyboard Action OSD on All Monitors
+# Windhawk: Windows 11 Multi-Monitor OSD
+
+<img src="./docs/screenshot.jpg" alt="Windows 11 Multi-Monitor OSD" width="340" align="left" />
 
 A [Windhawk](https://windhawk.net/) mod for Windows 11 that displays the native **"Indicators from keyboard actions"** On-Screen Display (volume, brightness, keyboard brightness, mute, airplane mode, camera privacy, etc.) on **all connected monitors simultaneously**.
 
 Windows 11 currently only shows these indicators on the primary monitor and only allows choosing their position (`Bottom center`, `Top left`, `Top center`) on that single screen.
 
-## Features (v0.5)
+<br clear="left"/>
 
-- **Display Mode settings (live reload):** Choose between **All monitors** *(default)*, **Primary + monitor with mouse cursor**, **Primary + monitor with active window**, **Only monitor with mouse cursor**, or **Only monitor with active window** directly in Windhawk's mod settings.
-- **Hide on fullscreen monitors (optional):** Automatically hide the OSD on any monitor (including the primary monitor, regardless of the Display mode setting) currently running a borderless fullscreen video, game, or app.
+## Features (v1.0-rc4)
+
 - **Per-monitor include/exclude filter (optional):** Exclude or include specific monitors by comma-separated monitor numbers ordered left-to-right, then top-to-bottom (e.g. `1, 2` or `2,3`), applying to all monitors including the primary monitor.
 - **Show on all monitors:** Mirrors the native Windows 11 OSD live onto every secondary display (or the selected target display).
 - **100% native UI & animations:** Preserves Windows 11's Fluent design, Light/Dark themes, High Contrast mode, Lottie animated icons, and fade animations via GPU-composited DWM live thumbnails.
@@ -17,11 +19,22 @@ Windows 11 currently only shows these indicators on the primary monitor and only
 - **Shell Z-order band matched:** Injected into `explorer.exe` and creates mirror windows in the same Z-order band (`CreateWindowInBand`) as the native OSD, staying above secondary taskbars, Start Menu, and borderless fullscreen apps without stealing focus or mouse clicks.
 - **No private PDB symbols required:** Resilient across Windows 11 cumulative and feature updates.
 
+## Settings
+
+All settings support live reload without restarting `explorer.exe`.
+
+| Setting | Options / Format | Description |
+| :--- | :--- | :--- |
+| **Display mode** | `All monitors` *(default)*, `Primary + monitor with mouse cursor`, `Primary + monitor with active window`, `Only monitor with mouse cursor`, `Only monitor with active window` | Choose which monitor(s) display the keyboard-action OSD. |
+| **Hide on fullscreen monitors** | `false` *(default)* / `true` | Hide the OSD on monitors running a fullscreen video, game, or app (including the primary monitor regardless of **Display mode**). |
+| **Monitor filter mode** | `Exclude listed monitors` *(default)*, `Only include listed monitors` | Whether **Filtered monitor numbers** excludes or exclusively includes monitors (applies to all monitors including primary). |
+| **Filtered monitor numbers** | Comma-separated numbers, e.g. `1, 2` or `2,3` *(empty = disabled)* | Monitor numbers ordered **left-to-right, then top-to-bottom**. |
+
 ## Installation (Manual / Development Testing)
 
 1. Install [Windhawk](https://windhawk.net/) on your Windows 11 machine.
 2. Open Windhawk and click **Create a new mod** (bottom-right).
-3. Replace the entire editor contents with [`keyboard-action-osd-all-monitors.wh.cpp`](./keyboard-action-osd-all-monitors.wh.cpp).
+3. Replace the entire editor contents with [`win11-multi-monitor-osd.wh.cpp`](./win11-multi-monitor-osd.wh.cpp).
 4. Click **Compile mod** and then **Exit editing mode**.
 5. Press your Volume or Brightness keys to see the OSD appear across all monitors.
 
@@ -41,7 +54,3 @@ Windows 11 currently only shows these indicators on the primary monitor and only
 - **Architectures:** `x86-64`, `arm64`
 - **Target Process:** `explorer.exe`
 - **Tested environment:** This mod has only been reliably tested by the author using Windhawk 1.7.3 on Windows 11 26H2.
-
-## License
-
-MIT
