@@ -1,0 +1,839 @@
+// ==WindhawkMod==
+// @id              keyboard-action-osd-all-monitors
+// @name            Keyboard Action OSD on All Monitors
+// @description     Shows the Windows 11 volume, brightness, and hardware keyboard-action OSD on all connected monitors simultaneously
+// @version         0.1.0
+// @author          stoilms
+// @github          https://github.com/stoilms/windhawk-keyboard-action-osd
+// @include         explorer.exe
+// @architecture    x86-64
+// @architecture    arm64
+// @compilerOptions -ldwmapi -lshcore -ladvapi32
+// ==/WindhawkMod==
+
+// ==WindhawkModReadme==
+/*
+# Keyboard Action OSD on All Monitors
+
+Mirrors Windows 11's native **"Indicators from keyboard actions"** On-Screen
+Display (volume, brightness, keyboard brightness, mute, airplane mode, camera
+privacy, etc.) onto **all connected monitors simultaneously**.
+
+## Features (v0.1.0)
+- **Native Windows 11 look & animations:** Uses live DWM thumbnails of the
+  primary `Hardware Confirmator` XAML window, preserving Fluent visuals, Light
+  and Dark themes, High Contrast mode, Lottie icons, and fade animations.
+- **All indicator types supported automatically:** Volume, brightness, keyboard
+  brightness, mute, airplane mode, camera privacy, and text confirmators.
+- **Respects Windows Settings:** Automatically follows **Settings → System →
+  Notifications → Indicators from keyboard actions → Position of on-screen
+  indicators** (*Bottom center*, *Top left*, *Top center*).
+- **Per-monitor DPI & taskbar aware:** Scales size and edge margins for mixed
+  DPI setups and anchors cleanly to each monitor's work area.
+- **Z-order band matched:** Runs inside `explorer.exe` and matches the native
+  OSD's window band (`CreateWindowInBand`), appearing above secondary taskbars,
+  Start Menu, and borderless fullscreen apps without stealing focus or clicks.
+- **No private PDB symbols required:** Resilient across Windows 11 updates.
+
+## Compatibility
+- Windows 11 (22H2, 23H2, 24H2, 25H2, 26H2+).
+*/
+// ==/WindhawkModReadme==
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <dwmapi.h>
+#include <shellscalingapi.h>
+
+#ifdef min
+#undef min
+#endif
+#ifdef max
+#undef max
+#endif
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cwchar>
+#include <unordered_map>
+#include <vector>
+
+#ifndef WS_EX_NOREDIRECTIONBITMAP
+#define WS_EX_NOREDIRECTIONBITMAP 0x00200000L
+#endif
+
+#ifndef DWMWA_CLOAK
+#define DWMWA_CLOAK 13
+#endif
+
+#ifndef DWMWA_CLOAKED
+#define DWMWA_CLOAKED 14
+#endif
+
+namespace {
+
+constexpr wchar_t kConfirmatorClassName[] = L"XamlExplorerHostIslandWindow";
+constexpr wchar_t kConfirmatorClassNameWasdk[] = L"XamlExplorerHostIslandWindow_WASDK";
+constexpr wchar_t kConfirmatorTitle[] = L"Hardware Confirmator";
+
+constexpr wchar_t kCoordinatorClassName[] = L"WH_KeyboardActionOsdCoordinator";
+constexpr wchar_t kMirrorClassName[] = L"WH_KeyboardActionOsdMirror";
+
+constexpr wchar_t kConfirmatorPosRegPath[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\SystemSettings\\ConfirmatorPosition";
+constexpr wchar_t kConfirmatorPosValueName[] = L"PositionIndex";
+
+constexpr UINT WM_APP_SYNC = WM_APP + 1;
+constexpr UINT WM_APP_SHUTDOWN = WM_APP + 2;
+
+using GetWindowBand_t = BOOL(WINAPI*)(HWND hWnd, PDWORD pdwBand);
+using CreateWindowInBand_t = HWND(WINAPI*)(DWORD dwExStyle,
+                                           LPCWSTR lpClassName,
+                                           LPCWSTR lpWindowName,
+                                           DWORD dwStyle,
+                                           int X,
+                                           int Y,
+                                           int nWidth,
+                                           int nHeight,
+                                           HWND hWndParent,
+                                           HMENU hMenu,
+                                           HINSTANCE hInstance,
+                                           LPVOID lpParam,
+                                           DWORD dwBand);
+
+using SetWindowPos_t = decltype(&SetWindowPos);
+using ShowWindow_t = decltype(&ShowWindow);
+using DwmSetWindowAttribute_t = decltype(&DwmSetWindowAttribute);
+using DestroyWindow_t = decltype(&DestroyWindow);
+
+SetWindowPos_t SetWindowPos_Original = nullptr;
+ShowWindow_t ShowWindow_Original = nullptr;
+DwmSetWindowAttribute_t DwmSetWindowAttribute_Original = nullptr;
+DestroyWindow_t DestroyWindow_Original = nullptr;
+
+GetWindowBand_t g_getWindowBand = nullptr;
+CreateWindowInBand_t g_createWindowInBand = nullptr;
+
+DWORD g_currentPid = 0;
+std::atomic<bool> g_uninitializing{false};
+std::atomic<HWND> g_confirmatorHwnd{nullptr};
+std::atomic<HWND> g_coordinatorHwnd{nullptr};
+std::atomic<bool> g_syncPending{false};
+
+HANDLE g_workerThread = nullptr;
+HANDLE g_workerReadyEvent = nullptr;
+
+struct MirrorEntry {
+    HWND hwnd = nullptr;
+    HTHUMBNAIL thumbnail = nullptr;
+    HWND boundSource = nullptr;
+    DWORD band = 0;
+    bool visible = false;
+};
+
+// Owned exclusively by the worker UI thread.
+std::unordered_map<HMONITOR, MirrorEntry> g_mirrors;
+bool g_lastSourceVisible = false;
+
+bool IsHardwareConfirmatorWindow(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd)) {
+        return false;
+    }
+
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != g_currentPid) {
+        return false;
+    }
+
+    wchar_t className[64] = {};
+    if (GetClassNameW(hwnd, className, ARRAYSIZE(className)) == 0) {
+        return false;
+    }
+
+    if (wcscmp(className, kConfirmatorClassName) != 0 &&
+        wcscmp(className, kConfirmatorClassNameWasdk) != 0) {
+        return false;
+    }
+
+    wchar_t title[64] = {};
+    if (GetWindowTextW(hwnd, title, ARRAYSIZE(title)) == 0) {
+        return false;
+    }
+
+    return wcscmp(title, kConfirmatorTitle) == 0;
+}
+
+void RequestSync() {
+    if (g_uninitializing.load(std::memory_order_acquire)) {
+        return;
+    }
+
+    HWND coordinator = g_coordinatorHwnd.load(std::memory_order_acquire);
+    if (!coordinator) {
+        return;
+    }
+
+    bool expected = false;
+    if (g_syncPending.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+        if (!PostMessageW(coordinator, WM_APP_SYNC, 0, 0)) {
+            g_syncPending.store(false, std::memory_order_release);
+        }
+    }
+}
+
+void TrackIfConfirmatorAndSync(HWND hwnd) {
+    if (!hwnd || g_uninitializing.load(std::memory_order_acquire)) {
+        return;
+    }
+
+    HWND cached = g_confirmatorHwnd.load(std::memory_order_acquire);
+    if (hwnd == cached) {
+        RequestSync();
+        return;
+    }
+
+    // If we already have a valid cached confirmator HWND, ignore unrelated windows quickly.
+    if (cached && IsWindow(cached)) {
+        return;
+    }
+
+    if (cached) {
+        g_confirmatorHwnd.compare_exchange_strong(cached, nullptr, std::memory_order_acq_rel);
+    }
+
+    if (IsHardwareConfirmatorWindow(hwnd)) {
+        g_confirmatorHwnd.store(hwnd, std::memory_order_release);
+        Wh_Log(L"Detected Hardware Confirmator window: %p", hwnd);
+        RequestSync();
+    }
+}
+
+DWORD ReadConfirmatorPositionIndex() {
+    DWORD value = 1;  // Default: 1 = Bottom center
+    DWORD size = sizeof(value);
+    DWORD type = 0;
+
+    LSTATUS status = RegGetValueW(
+        HKEY_CURRENT_USER,
+        kConfirmatorPosRegPath,
+        kConfirmatorPosValueName,
+        RRF_RT_REG_DWORD,
+        &type,
+        &value,
+        &size);
+
+    if (status != ERROR_SUCCESS || value < 1 || value > 3) {
+        return 1;
+    }
+
+    return value;
+}
+
+void GetMonitorDpiSafe(HMONITOR hMon, UINT& dpiX, UINT& dpiY) {
+    dpiX = 96;
+    dpiY = 96;
+    if (!hMon) {
+        return;
+    }
+
+    UINT x = 96;
+    UINT y = 96;
+    if (SUCCEEDED(GetDpiForMonitor(hMon, MDT_EFFECTIVE_DPI, &x, &y)) && x > 0 && y > 0) {
+        dpiX = x;
+        dpiY = y;
+    }
+}
+
+RECT ComputeMirrorRect(const RECT& srcRect,
+                       const MONITORINFO& srcMonInfo,
+                       const MONITORINFO& dstMonInfo,
+                       UINT srcDpiX,
+                       UINT srcDpiY,
+                       UINT dstDpiX,
+                       UINT dstDpiY,
+                       DWORD positionIndex) {
+    const int srcW = srcRect.right - srcRect.left;
+    const int srcH = srcRect.bottom - srcRect.top;
+
+    const double scaleX = static_cast<double>(dstDpiX) / static_cast<double>(srcDpiX);
+    const double scaleY = static_cast<double>(dstDpiY) / static_cast<double>(srcDpiY);
+
+    const int dstW = std::max(1, static_cast<int>(std::lround(srcW * scaleX)));
+    const int dstH = std::max(1, static_cast<int>(std::lround(srcH * scaleY)));
+
+    const RECT& srcWork = srcMonInfo.rcWork;
+    const RECT& dstWork = dstMonInfo.rcWork;
+    const int dstWorkW = dstWork.right - dstWork.left;
+
+    int dstX = dstWork.left;
+    int dstY = dstWork.top;
+
+    if (positionIndex == 2) {
+        // Top left
+        const long marginLeft = std::max(0L, srcRect.left - srcWork.left);
+        const long marginTop = std::max(0L, srcRect.top - srcWork.top);
+        dstX = dstWork.left + static_cast<int>(std::lround(marginLeft * scaleX));
+        dstY = dstWork.top + static_cast<int>(std::lround(marginTop * scaleY));
+    } else if (positionIndex == 3) {
+        // Top center
+        const long marginTop = std::max(0L, srcRect.top - srcWork.top);
+        dstX = dstWork.left + (dstWorkW - dstW) / 2;
+        dstY = dstWork.top + static_cast<int>(std::lround(marginTop * scaleY));
+    } else {
+        // Bottom center (default: PositionIndex == 1)
+        const long marginBottom = std::max(0L, srcWork.bottom - srcRect.bottom);
+        dstX = dstWork.left + (dstWorkW - dstW) / 2;
+        dstY = dstWork.bottom - static_cast<int>(std::lround(marginBottom * scaleY)) - dstH;
+    }
+
+    // Clamp to destination monitor bounds so the OSD is never clipped off-screen.
+    const RECT& clampRect = dstMonInfo.rcMonitor;
+    if (dstX < clampRect.left) {
+        dstX = clampRect.left;
+    } else if (dstX + dstW > clampRect.right) {
+        dstX = std::max(clampRect.left, clampRect.right - dstW);
+    }
+
+    if (dstY < clampRect.top) {
+        dstY = clampRect.top;
+    } else if (dstY + dstH > clampRect.bottom) {
+        dstY = std::max(clampRect.top, clampRect.bottom - dstH);
+    }
+
+    return RECT{dstX, dstY, dstX + dstW, dstY + dstH};
+}
+
+void DestroyMirrorEntry(MirrorEntry& entry) {
+    if (entry.thumbnail) {
+        DwmUnregisterThumbnail(entry.thumbnail);
+        entry.thumbnail = nullptr;
+    }
+    entry.boundSource = nullptr;
+    if (entry.hwnd && IsWindow(entry.hwnd)) {
+        if (DestroyWindow_Original) {
+            DestroyWindow_Original(entry.hwnd);
+        } else {
+            DestroyWindow(entry.hwnd);
+        }
+    }
+    entry.hwnd = nullptr;
+    entry.visible = false;
+    entry.band = 0;
+}
+
+void DestroyAllMirrors() {
+    for (auto& [mon, entry] : g_mirrors) {
+        DestroyMirrorEntry(entry);
+    }
+    g_mirrors.clear();
+}
+
+void HideAllMirrors() {
+    for (auto& [mon, entry] : g_mirrors) {
+        if (entry.hwnd && IsWindow(entry.hwnd) && entry.visible) {
+            if (ShowWindow_Original) {
+                ShowWindow_Original(entry.hwnd, SW_HIDE);
+            } else {
+                ShowWindow(entry.hwnd, SW_HIDE);
+            }
+            entry.visible = false;
+        }
+    }
+}
+
+HWND CreateMirrorWindow(DWORD targetBand) {
+    const DWORD exStyle = WS_EX_TOPMOST |
+                          WS_EX_TOOLWINDOW |
+                          WS_EX_NOACTIVATE |
+                          WS_EX_TRANSPARENT |
+                          WS_EX_NOREDIRECTIONBITMAP;
+    const DWORD style = WS_POPUP;
+    HINSTANCE hInst = GetModuleHandleW(nullptr);
+
+    HWND hwnd = nullptr;
+    if (g_createWindowInBand && targetBand != 0) {
+        hwnd = g_createWindowInBand(
+            exStyle,
+            kMirrorClassName,
+            L"",
+            style,
+            0, 0, 1, 1,
+            nullptr,
+            nullptr,
+            hInst,
+            nullptr,
+            targetBand);
+        if (!hwnd) {
+            Wh_Log(L"CreateWindowInBand(band=%lu) failed (err=%lu), falling back to CreateWindowExW",
+                   targetBand, GetLastError());
+        }
+    }
+
+    if (!hwnd) {
+        hwnd = CreateWindowExW(
+            exStyle,
+            kMirrorClassName,
+            L"",
+            style,
+            0, 0, 1, 1,
+            nullptr,
+            nullptr,
+            hInst,
+            nullptr);
+    }
+
+    if (hwnd) {
+        // Ensure transparent composition for DWM thumbnail content.
+        MARGINS margins = {-1, -1, -1, -1};
+        DwmExtendFrameIntoClientArea(hwnd, &margins);
+    } else {
+        Wh_Log(L"Failed to create mirror window (err=%lu)", GetLastError());
+    }
+
+    return hwnd;
+}
+
+struct MonitorRecord {
+    HMONITOR hMon = nullptr;
+    MONITORINFO info{};
+};
+
+BOOL CALLBACK EnumMonitorsCallback(HMONITOR hMon, HDC, LPRECT, LPARAM lParam) {
+    auto* list = reinterpret_cast<std::vector<MonitorRecord>*>(lParam);
+    MonitorRecord rec{};
+    rec.hMon = hMon;
+    rec.info.cbSize = sizeof(MONITORINFO);
+    if (GetMonitorInfoW(hMon, &rec.info)) {
+        list->push_back(rec);
+    }
+    return TRUE;
+}
+
+void SyncMirrorsOnWorkerThread() {
+    g_syncPending.store(false, std::memory_order_release);
+
+    HWND src = g_confirmatorHwnd.load(std::memory_order_acquire);
+    if (!src || !IsWindow(src)) {
+        if (src) {
+            g_confirmatorHwnd.compare_exchange_strong(src, nullptr, std::memory_order_acq_rel);
+        }
+        DestroyAllMirrors();
+        return;
+    }
+
+    const BOOL srcVisible = IsWindowVisible(src);
+    DWORD cloaked = 0;
+    DwmGetWindowAttribute(src, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+
+    RECT srcRect{};
+    if (!srcVisible || cloaked != 0 || !GetWindowRect(src, &srcRect)) {
+        if (g_lastSourceVisible) {
+            Wh_Log(L"Primary OSD hidden/cloaked (visible=%d, cloaked=%lu)", srcVisible, cloaked);
+            g_lastSourceVisible = false;
+        }
+        HideAllMirrors();
+        return;
+    }
+
+    const int srcW = srcRect.right - srcRect.left;
+    const int srcH = srcRect.bottom - srcRect.top;
+    if (srcW <= 0 || srcH <= 0) {
+        if (g_lastSourceVisible) {
+            g_lastSourceVisible = false;
+        }
+        HideAllMirrors();
+        return;
+    }
+
+    if (!g_lastSourceVisible) {
+        Wh_Log(L"Primary OSD shown: rect=(%ld,%ld)-(%ld,%ld) size=%dx%d",
+               srcRect.left, srcRect.top, srcRect.right, srcRect.bottom, srcW, srcH);
+        g_lastSourceVisible = true;
+    }
+
+    std::vector<MonitorRecord> monitors;
+    EnumDisplayMonitors(nullptr, nullptr, EnumMonitorsCallback, reinterpret_cast<LPARAM>(&monitors));
+
+    if (monitors.size() <= 1) {
+        DestroyAllMirrors();
+        return;
+    }
+
+    HMONITOR srcMon = MonitorFromWindow(src, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO srcMonInfo{};
+    srcMonInfo.cbSize = sizeof(MONITORINFO);
+    if (!srcMon || !GetMonitorInfoW(srcMon, &srcMonInfo)) {
+        HideAllMirrors();
+        return;
+    }
+
+    UINT srcDpiX = 96;
+    UINT srcDpiY = 96;
+    GetMonitorDpiSafe(srcMon, srcDpiX, srcDpiY);
+
+    DWORD srcBand = 0;
+    if (g_getWindowBand) {
+        g_getWindowBand(src, &srcBand);
+    }
+
+    const DWORD positionIndex = ReadConfirmatorPositionIndex();
+
+    // Remove stale mirrors (disconnected monitors or monitor that became primary).
+    for (auto it = g_mirrors.begin(); it != g_mirrors.end();) {
+        bool stillSecondary = false;
+        for (const auto& m : monitors) {
+            if (m.hMon == it->first && m.hMon != srcMon) {
+                stillSecondary = true;
+                break;
+            }
+        }
+        if (!stillSecondary) {
+            DestroyMirrorEntry(it->second);
+            it = g_mirrors.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    // Update or create mirrors on every secondary monitor.
+    for (const auto& mon : monitors) {
+        if (mon.hMon == srcMon) {
+            continue;
+        }
+
+        MirrorEntry& entry = g_mirrors[mon.hMon];
+
+        // Recreate if window is gone or Z-order band changed.
+        if (!entry.hwnd || !IsWindow(entry.hwnd) || entry.band != srcBand) {
+            DestroyMirrorEntry(entry);
+            entry.hwnd = CreateMirrorWindow(srcBand);
+            if (!entry.hwnd) {
+                continue;
+            }
+            entry.band = srcBand;
+            Wh_Log(L"Created mirror HWND %p for monitor %p (band=%lu)", entry.hwnd, mon.hMon, srcBand);
+        }
+
+        // Bind or rebind DWM thumbnail to the live Hardware Confirmator HWND.
+        if (!entry.thumbnail || entry.boundSource != src) {
+            if (entry.thumbnail) {
+                DwmUnregisterThumbnail(entry.thumbnail);
+                entry.thumbnail = nullptr;
+            }
+            HRESULT hr = DwmRegisterThumbnail(entry.hwnd, src, &entry.thumbnail);
+            if (FAILED(hr) || !entry.thumbnail) {
+                Wh_Log(L"DwmRegisterThumbnail failed (hr=0x%08lx) for mirror %p -> src %p",
+                       hr, entry.hwnd, src);
+                continue;
+            }
+            entry.boundSource = src;
+        }
+
+        UINT dstDpiX = 96;
+        UINT dstDpiY = 96;
+        GetMonitorDpiSafe(mon.hMon, dstDpiX, dstDpiY);
+
+        RECT dstRect = ComputeMirrorRect(
+            srcRect, srcMonInfo, mon.info, srcDpiX, srcDpiY, dstDpiX, dstDpiY, positionIndex);
+        const int dstW = dstRect.right - dstRect.left;
+        const int dstH = dstRect.bottom - dstRect.top;
+
+        DWM_THUMBNAIL_PROPERTIES props{};
+        props.dwFlags = DWM_TNP_RECTDESTINATION |
+                        DWM_TNP_VISIBLE |
+                        DWM_TNP_OPACITY |
+                        DWM_TNP_SOURCECLIENTAREAONLY;
+        props.rcDestination = RECT{0, 0, dstW, dstH};
+        props.opacity = 255;
+        props.fVisible = TRUE;
+        props.fSourceClientAreaOnly = TRUE;
+
+        HRESULT hr = DwmUpdateThumbnailProperties(entry.thumbnail, &props);
+        if (FAILED(hr)) {
+            Wh_Log(L"DwmUpdateThumbnailProperties failed (hr=0x%08lx), re-registering thumbnail", hr);
+            DwmUnregisterThumbnail(entry.thumbnail);
+            entry.thumbnail = nullptr;
+            entry.boundSource = nullptr;
+            if (SUCCEEDED(DwmRegisterThumbnail(entry.hwnd, src, &entry.thumbnail)) && entry.thumbnail) {
+                entry.boundSource = src;
+                DwmUpdateThumbnailProperties(entry.thumbnail, &props);
+            }
+        }
+
+        const UINT swpFlags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+        if (SetWindowPos_Original) {
+            SetWindowPos_Original(entry.hwnd, HWND_TOPMOST, dstRect.left, dstRect.top, dstW, dstH, swpFlags);
+        } else {
+            SetWindowPos(entry.hwnd, HWND_TOPMOST, dstRect.left, dstRect.top, dstW, dstH, swpFlags);
+        }
+        entry.visible = true;
+    }
+}
+
+LRESULT CALLBACK MirrorWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    switch (msg) {
+        case WM_NCHITTEST:
+            return HTTRANSPARENT;
+        case WM_MOUSEACTIVATE:
+            return MA_NOACTIVATE;
+        case WM_ERASEBKGND:
+            return 1;
+        default:
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+}
+
+LRESULT CALLBACK CoordinatorWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    switch (msg) {
+        case WM_APP_SYNC:
+            SyncMirrorsOnWorkerThread();
+            return 0;
+        case WM_DISPLAYCHANGE:
+            Wh_Log(L"WM_DISPLAYCHANGE received, re-syncing OSD mirrors");
+            SyncMirrorsOnWorkerThread();
+            return 0;
+        case WM_APP_SHUTDOWN:
+            DestroyAllMirrors();
+            if (DestroyWindow_Original) {
+                DestroyWindow_Original(hwnd);
+            } else {
+                DestroyWindow(hwnd);
+            }
+            return 0;
+        case WM_DESTROY:
+            PostQuitMessage(0);
+            return 0;
+        default:
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+}
+
+DWORD WINAPI WorkerThreadProc(LPVOID) {
+    HINSTANCE hInst = GetModuleHandleW(nullptr);
+
+    WNDCLASSEXW coordClass{};
+    coordClass.cbSize = sizeof(coordClass);
+    coordClass.lpfnWndProc = CoordinatorWndProc;
+    coordClass.hInstance = hInst;
+    coordClass.lpszClassName = kCoordinatorClassName;
+    RegisterClassExW(&coordClass);
+
+    WNDCLASSEXW mirrorClass{};
+    mirrorClass.cbSize = sizeof(mirrorClass);
+    mirrorClass.lpfnWndProc = MirrorWndProc;
+    mirrorClass.hInstance = hInst;
+    mirrorClass.lpszClassName = kMirrorClassName;
+    RegisterClassExW(&mirrorClass);
+
+    // Use a regular hidden popup (not HWND_MESSAGE) so it receives WM_DISPLAYCHANGE broadcasts.
+    HWND coordHwnd = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        kCoordinatorClassName,
+        L"",
+        WS_POPUP,
+        0, 0, 0, 0,
+        nullptr,
+        nullptr,
+        hInst,
+        nullptr);
+
+    g_coordinatorHwnd.store(coordHwnd, std::memory_order_release);
+    if (g_workerReadyEvent) {
+        SetEvent(g_workerReadyEvent);
+    }
+
+    if (coordHwnd) {
+        MSG msg{};
+        while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+
+    DestroyAllMirrors();
+    g_coordinatorHwnd.store(nullptr, std::memory_order_release);
+
+    UnregisterClassW(kMirrorClassName, hInst);
+    UnregisterClassW(kCoordinatorClassName, hInst);
+    return 0;
+}
+
+BOOL CALLBACK InitialEnumWindowsProc(HWND hwnd, LPARAM) {
+    if (IsHardwareConfirmatorWindow(hwnd)) {
+        g_confirmatorHwnd.store(hwnd, std::memory_order_release);
+        Wh_Log(L"Found existing Hardware Confirmator window on init: %p", hwnd);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+// --- Win32 / DWM Hooks ---
+
+BOOL WINAPI SetWindowPos_Hook(HWND hWnd,
+                              HWND hWndInsertAfter,
+                              int X,
+                              int Y,
+                              int cx,
+                              int cy,
+                              UINT uFlags) {
+    BOOL result = SetWindowPos_Original(hWnd, hWndInsertAfter, X, Y, cx, cy, uFlags);
+    if (result && hWnd) {
+        TrackIfConfirmatorAndSync(hWnd);
+    }
+    return result;
+}
+
+BOOL WINAPI ShowWindow_Hook(HWND hWnd, int nCmdShow) {
+    BOOL result = ShowWindow_Original(hWnd, nCmdShow);
+    if (hWnd) {
+        TrackIfConfirmatorAndSync(hWnd);
+    }
+    return result;
+}
+
+HRESULT WINAPI DwmSetWindowAttribute_Hook(HWND hwnd,
+                                          DWORD dwAttribute,
+                                          LPCVOID pvAttribute,
+                                          DWORD cbAttribute) {
+    HRESULT hr = DwmSetWindowAttribute_Original(hwnd, dwAttribute, pvAttribute, cbAttribute);
+    if (SUCCEEDED(hr) && dwAttribute == DWMWA_CLOAK && hwnd) {
+        TrackIfConfirmatorAndSync(hwnd);
+    }
+    return hr;
+}
+
+BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
+    bool wasConfirmator = (hWnd && hWnd == g_confirmatorHwnd.load(std::memory_order_acquire));
+    BOOL result = DestroyWindow_Original(hWnd);
+    if (wasConfirmator) {
+        HWND expected = hWnd;
+        g_confirmatorHwnd.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
+        Wh_Log(L"Hardware Confirmator window destroyed: %p", hWnd);
+        RequestSync();
+    }
+    return result;
+}
+
+}  // namespace
+
+BOOL Wh_ModInit() {
+    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v0.1.0)");
+
+    g_currentPid = GetCurrentProcessId();
+    g_uninitializing.store(false, std::memory_order_release);
+
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    if (user32) {
+        g_getWindowBand = reinterpret_cast<GetWindowBand_t>(
+            GetProcAddress(user32, "GetWindowBand"));
+        g_createWindowInBand = reinterpret_cast<CreateWindowInBand_t>(
+            GetProcAddress(user32, "CreateWindowInBand"));
+    }
+
+    Wh_Log(L"Band APIs resolved: GetWindowBand=%p, CreateWindowInBand=%p",
+           reinterpret_cast<void*>(g_getWindowBand),
+           reinterpret_cast<void*>(g_createWindowInBand));
+
+    g_workerReadyEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!g_workerReadyEvent) {
+        Wh_Log(L"Failed to create worker ready event (err=%lu)", GetLastError());
+        return FALSE;
+    }
+
+    g_workerThread = CreateThread(nullptr, 0, WorkerThreadProc, nullptr, 0, nullptr);
+    if (!g_workerThread) {
+        Wh_Log(L"Failed to create worker thread (err=%lu)", GetLastError());
+        CloseHandle(g_workerReadyEvent);
+        g_workerReadyEvent = nullptr;
+        return FALSE;
+    }
+
+    WaitForSingleObject(g_workerReadyEvent, 5000);
+    CloseHandle(g_workerReadyEvent);
+    g_workerReadyEvent = nullptr;
+
+    if (!g_coordinatorHwnd.load(std::memory_order_acquire)) {
+        Wh_Log(L"Worker coordinator window failed to initialize");
+        WaitForSingleObject(g_workerThread, 3000);
+        CloseHandle(g_workerThread);
+        g_workerThread = nullptr;
+        return FALSE;
+    }
+
+    // Scan for an already-created Hardware Confirmator window if enabled mid-session.
+    EnumWindows(InitialEnumWindowsProc, 0);
+
+    auto cleanupOnHookFailure = []() {
+        g_uninitializing.store(true, std::memory_order_release);
+        HWND coordHwnd = g_coordinatorHwnd.load(std::memory_order_acquire);
+        if (coordHwnd) {
+            PostMessageW(coordHwnd, WM_APP_SHUTDOWN, 0, 0);
+        }
+        if (g_workerThread) {
+            WaitForSingleObject(g_workerThread, 5000);
+            CloseHandle(g_workerThread);
+            g_workerThread = nullptr;
+        }
+    };
+
+    if (!Wh_SetFunctionHook(reinterpret_cast<void*>(SetWindowPos),
+                            reinterpret_cast<void*>(SetWindowPos_Hook),
+                            reinterpret_cast<void**>(&SetWindowPos_Original))) {
+        Wh_Log(L"Failed to hook SetWindowPos");
+        cleanupOnHookFailure();
+        return FALSE;
+    }
+
+    if (!Wh_SetFunctionHook(reinterpret_cast<void*>(ShowWindow),
+                            reinterpret_cast<void*>(ShowWindow_Hook),
+                            reinterpret_cast<void**>(&ShowWindow_Original))) {
+        Wh_Log(L"Failed to hook ShowWindow");
+        cleanupOnHookFailure();
+        return FALSE;
+    }
+
+    if (!Wh_SetFunctionHook(reinterpret_cast<void*>(DwmSetWindowAttribute),
+                            reinterpret_cast<void*>(DwmSetWindowAttribute_Hook),
+                            reinterpret_cast<void**>(&DwmSetWindowAttribute_Original))) {
+        Wh_Log(L"Failed to hook DwmSetWindowAttribute");
+        cleanupOnHookFailure();
+        return FALSE;
+    }
+
+    if (!Wh_SetFunctionHook(reinterpret_cast<void*>(DestroyWindow),
+                            reinterpret_cast<void*>(DestroyWindow_Hook),
+                            reinterpret_cast<void**>(&DestroyWindow_Original))) {
+        Wh_Log(L"Failed to hook DestroyWindow");
+        cleanupOnHookFailure();
+        return FALSE;
+    }
+
+    if (g_confirmatorHwnd.load(std::memory_order_acquire)) {
+        RequestSync();
+    }
+
+    return TRUE;
+}
+
+void Wh_ModUninit() {
+    Wh_Log(L"Uninitializing Keyboard Action OSD on All Monitors");
+
+    g_uninitializing.store(true, std::memory_order_release);
+
+    HWND coordHwnd = g_coordinatorHwnd.load(std::memory_order_acquire);
+    if (coordHwnd) {
+        PostMessageW(coordHwnd, WM_APP_SHUTDOWN, 0, 0);
+    }
+
+    if (g_workerThread) {
+        WaitForSingleObject(g_workerThread, 5000);
+        CloseHandle(g_workerThread);
+        g_workerThread = nullptr;
+    }
+
+    g_confirmatorHwnd.store(nullptr, std::memory_order_release);
+}

@@ -1,0 +1,11 @@
+.vs/
+.vscode/
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exe
+*.dll
+*.log
+Thumbs.db
+.DS_Store
