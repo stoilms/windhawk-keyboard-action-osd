@@ -1,13 +1,13 @@
 // ==WindhawkMod==
-// @id              keyboard-action-osd-all-monitors
-// @name            Keyboard Action OSD on All Monitors
+// @id              win11-multi-monitor-osd
+// @name            Windows 11 Multi-Monitor OSD
 // @description     Show Windows 11's native volume, brightness, and keyboard-action OSD across multiple monitors with display mode, fullscreen hiding, and per-monitor filtering
-// @version         1.0-rc1
+// @version         1.0-rc2
 // @author          stoilms
 // @github          https://github.com/stoilms
 // @twitter         https://x.com/stoilms
 // @homepage        https://stoilms.com/
-// @license         MIT
+// @license         Apache-2.0
 // @include         explorer.exe
 // @architecture    x86-64
 // @architecture    arm64
@@ -16,7 +16,7 @@
 
 // ==WindhawkModReadme==
 /*
-# Keyboard Action OSD on All Monitors
+# Windows 11 Multi-Monitor OSD
 
 Mirrors Windows 11's native **"Indicators from keyboard actions"** On-Screen
 Display (volume, brightness, keyboard brightness, mute, airplane mode, camera
@@ -66,7 +66,7 @@ privacy, etc.) onto secondary monitors using GPU-composited DWM live thumbnails.
   1.7.3 on Windows 11 26H2.
 
 ## Links
-- Source & docs: https://github.com/stoilms/windhawk-keyboard-action-osd
+- Source & docs: https://github.com/stoilms/windhawk-multi-monitor-osd
 - X: https://x.com/stoilms
 - Website: https://stoilms.com/
 */
@@ -1338,7 +1338,7 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Keyboard Action OSD on All Monitors (v1.0-rc1)");
+    Wh_Log(L"Initializing Windows 11 Multi-Monitor OSD (v1.0-rc2)");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);
@@ -1460,7 +1460,7 @@ void Wh_ModSettingsChanged() {
 }
 
 void Wh_ModUninit() {
-    Wh_Log(L"Uninitializing Keyboard Action OSD on All Monitors");
+    Wh_Log(L"Uninitializing Windows 11 Multi-Monitor OSD");
 
     g_uninitializing.store(true, std::memory_order_release);
 

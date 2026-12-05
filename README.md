@@ -1,10 +1,10 @@
-# Windhawk: Keyboard Action OSD on All Monitors
+# Windhawk: Windows 11 Multi-Monitor OSD
 
 A [Windhawk](https://windhawk.net/) mod for Windows 11 that displays the native **"Indicators from keyboard actions"** On-Screen Display (volume, brightness, keyboard brightness, mute, airplane mode, camera privacy, etc.) on **all connected monitors simultaneously**.
 
 Windows 11 currently only shows these indicators on the primary monitor and only allows choosing their position (`Bottom center`, `Top left`, `Top center`) on that single screen.
 
-## Features (v1.0-rc1)
+## Features (v1.0-rc2)
 
 - **Display Mode settings (live reload):** Choose between **All monitors** *(default)*, **Primary + monitor with mouse cursor**, **Primary + monitor with active window**, **Only monitor with mouse cursor**, or **Only monitor with active window** directly in Windhawk's mod settings.
 - **Hide on fullscreen monitors (optional):** Automatically hide the OSD on any monitor (including the primary monitor, regardless of the Display mode setting) currently running a borderless fullscreen video, game, or app.
@@ -32,7 +32,7 @@ All settings support live reload without restarting `explorer.exe`.
 
 1. Install [Windhawk](https://windhawk.net/) on your Windows 11 machine.
 2. Open Windhawk and click **Create a new mod** (bottom-right).
-3. Replace the entire editor contents with [`keyboard-action-osd-all-monitors.wh.cpp`](./keyboard-action-osd-all-monitors.wh.cpp).
+3. Replace the entire editor contents with [`win11-multi-monitor-osd.wh.cpp`](./win11-multi-monitor-osd.wh.cpp).
 4. Click **Compile mod** and then **Exit editing mode**.
 5. Press your Volume or Brightness keys to see the OSD appear across all monitors.
 
@@ -61,4 +61,4 @@ All settings support live reload without restarting `explorer.exe`.
 
 ## License
 
-[MIT](./LICENSE)
+[Apache-2.0](./LICENSE)

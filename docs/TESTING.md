@@ -4,15 +4,15 @@ Use this checklist and debugging workflow when testing new builds or changes on 
 
 ## 1. Enabling Mod Debug Logs in Windhawk
 
-1. Open **Windhawk** → click **Keyboard Action OSD on All Monitors** → **Advanced** tab.
+1. Open **Windhawk** → click **Windows 11 Multi-Monitor OSD** → **Advanced** tab.
 2. Set **Debug logging** to **Mod logs**.
 3. Click **Show log output** (opens the live log viewer).
 4. Press **Volume Up / Volume Down** or **Brightness Up / Brightness Down**.
 
-### Expected Healthy Log Output (v1.0-rc1)
+### Expected Healthy Log Output (v1.0-rc2)
 
 ```text
-Initializing Keyboard Action OSD on All Monitors (v1.0-rc1)
+Initializing Windows 11 Multi-Monitor OSD (v1.0-rc2)
 Settings loaded: displayMode=0, skipFullscreenMonitors=0, monitorFilterMode=exclude, filteredMonitors='' (count=0)
 APIs resolved: GetThreadDescription=0x..., GetWindowBand=0x..., CreateWindowInBand=0x...
 Monitors (left-to-right, top-to-bottom): count=2
@@ -59,9 +59,9 @@ Uncloaked primary OSD window 0x... (when previously cloaked)
 - [x] **Throttled fullscreen scan & quiet logs:** Enable **Hide on fullscreen monitors**, hold Volume Up/Down continuously for a couple seconds, and verify smooth responsiveness and clean `Mod logs` without per-tick `Synced mirror` / `Skipping mirror` spam.
 - [x] **Clean mod disable/re-enable:** Trigger the OSD (including in a mode where primary is cloaked, e.g. `Only monitor with mouse cursor` on a secondary monitor), toggle the mod **OFF** in Windhawk → verify no ghost mirror overlays remain, the primary OSD reappears normally on key press, and `explorer.exe` remains stable. Toggle the mod **ON** again → verify multi-monitor mirroring resumes immediately without restarting `explorer.exe`.
 
-### v1.0-rc1 Verification Items
-- [ ] **Details tab & author links:** Open the mod's **Details** tab in Windhawk and verify formatting, Settings guide, and author links (`@github`, `@twitter`, `@homepage`).
-- [ ] **Clean compile:** Compile in Windhawk (`1.0-rc1`) with zero compiler errors or warnings.
+### v1.0-rc2 Verification Items
+- [ ] **Renamed mod & Details tab:** Verify `win11-multi-monitor-osd` / **Windows 11 Multi-Monitor OSD** formatting, Settings guide, `@license Apache-2.0`, and author links (`@github`, `@twitter`, `@homepage`).
+- [ ] **Clean compile:** Compile in Windhawk (`1.0-rc2`) with zero compiler errors or warnings.
 
 ### Remaining Pre-v1.0 Verification Items
 - [x] **Position setting sync:** Open `Settings → System → Notifications → Indicators from keyboard actions → Position of on-screen indicators` and switch between **Bottom center**, **Top left**, and **Top center**. Verify secondary monitors immediately match the new position without restarting `explorer.exe`.
