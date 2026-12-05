@@ -1340,7 +1340,7 @@ BOOL WINAPI DestroyWindow_Hook(HWND hWnd) {
 }  // namespace
 
 BOOL Wh_ModInit() {
-    Wh_Log(L"Initializing Windows 11 Multi-Monitor OSD (v1.0-rc4)");
+    Wh_Log(L"Initializing Windows 11 Multi-Monitor OSD");
 
     g_currentPid = GetCurrentProcessId();
     g_uninitializing.store(false, std::memory_order_release);
